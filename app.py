@@ -27,7 +27,7 @@ import whiteboard as wb
 from board_db import EQUIPMENT_FIELDS, HOLIDAY_FIELDS, SCHEDULE_FIELDS, BoardDB
 from config import DEFAULTS, clean_admin_settings, load_config, save_admin_settings
 
-APP_VERSION = "0.9.3"  # 画面と /api/health に出す。版数の出どころはここだけ
+APP_VERSION = "0.10.0"  # 画面と /api/health に出す。版数の出どころはここだけ
 APP_ID = "digital-bulletin-board"  # /api/health に出す。起動.bat が、隣のポートの別アプリと見分けるのに使う
 PORT_FILE = "server_port.txt"  # 実際に使っているポート番号。起動.bat が読む
 ADMIN_KEY_FILE = "admin_key.txt"
@@ -436,7 +436,8 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
                 f"{r.gen}-{_dir_signature(config_path)}",
             ]
         )
-        return jsonify({"rev": rev, "today": today_func().isoformat()})
+        # version: 開いたままの画面が、サーバーを新しい版に替えたことに気付いて開き直すため
+        return jsonify({"rev": rev, "today": today_func().isoformat(), "version": APP_VERSION})
 
     @app.get("/api/health")
     def api_health():

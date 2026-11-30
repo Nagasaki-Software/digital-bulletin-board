@@ -6,7 +6,7 @@ import { formatRange, formatRangeOrDash, orDash, contactText, visibleHolidayRows
 import { isUhd, shownNoticeRows } from "./timeutil.mjs";
 import { setPlaylist, setSeconds, pause as pauseAccident, resume as resumeAccident } from "./accident.js";
 import { renderDocButtons, closeDocuments } from "./documents.js";
-import { renderLinkButtons, closeLink, initLinks } from "./links.js";
+import { renderLinkButtons, closeLink, initLinks, isLinkOpen } from "./links.js";
 import { isEditable, initLock, setLockSeconds, setDefaultEditButton } from "./lock.js";
 import { initWhiteboard, isWhiteboardOpen, setWhiteboardIdle } from "./whiteboard.js";
 import { initStandby, setStandbyConfig, setBusyCheck } from "./standby.js";
@@ -344,10 +344,26 @@ async function removeRow(url) {
   if (await confirmBox("この行を削除しますか？", "削除する")) await save("DELETE", url);
 }
 
+// 画面を開いたときのサーバーの版。サーバーが新しい版に替わったら、開き直して新しい画面にする
+// （開きっぱなしの PC が、古い画面のまま動き続けないように）
+let openedVersion = null;
+
+// 使っている最中は開き直さない（入力・設定・文書・ホワイトボード・リンク先）。閉じたあとの確認で開き直す
+function busyForReload() {
+  return saving > 0 || !$("picker").hidden || !$("settings").hidden || !$("documents").hidden || isWhiteboardOpen() || isLinkOpen();
+}
+
 // rev（内容の版）と today（日付）のどちらかが変われば画面を取り直す。0時を過ぎたときも更新される
 async function poll() {
   try {
     const r = await api("GET", "/api/rev");
+    if (r.version) {
+      openedVersion ??= r.version;
+      if (r.version !== openedVersion && !busyForReload()) {
+        location.reload();
+        return;
+      }
+    }
     // 保存の途中は取り直さない（押したばかりの値が、保存前の古い内容で一瞬戻らないように。保存のあとで取り直す）
     if (!saving && (r.rev !== lastRev || r.today !== lastToday)) {
       await refresh();
