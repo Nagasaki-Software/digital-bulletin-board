@@ -253,15 +253,16 @@ async function confirm() {
   busy = true;
   resetIdle();
   const erasing = mode === "confirm-erase";
+  const p = pending;
   try {
     const v = stampView();
     if (!v) throw new Error("文書が開かれていません");
     if (erasing) {
-      await api("POST", "/api/stamps/delete", { doc: v.docIndex, file: pending.file, nm: pending.nm }, 30000);
+      await api("POST", "/api/stamps/delete", { doc: v.docIndex, file: p.file, nm: p.nm }, 30000);
     } else {
-      const meta = info[pending.file] || (await loadInfo(v.docIndex, pending.file));
+      const meta = info[p.file] || (await loadInfo(v.docIndex, p.file));
       const mask = await maskBase64();
-      await api("POST", "/api/stamps", { doc: v.docIndex, file: pending.file, version: meta.version, page: pending.page, x: pending.x, y: pending.y, mask }, 30000);
+      await api("POST", "/api/stamps", { doc: v.docIndex, file: p.file, version: meta.version, page: p.page, x: p.x, y: p.y, mask }, 30000);
     }
     pending = null;
     clearMarks();
@@ -285,7 +286,7 @@ async function confirm() {
 }
 
 function cancelPending() {
-  if (!mode.startsWith("confirm")) return;
+  if (busy || !mode.startsWith("confirm")) return; // 送っている最中は取り消さない（押す／消すはそのまま終える）
   pending = null;
   clearMarks();
   mode = mode === "confirm-erase" ? "erase" : "stamp";
