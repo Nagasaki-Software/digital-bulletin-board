@@ -16,6 +16,7 @@ PDF.js の各ファイルの先頭にある著作権表示は、変更せずに�
 | Flask | 3.1.3 | BSD-3-Clause | `flask-3.1.3.dist-info/METADATA`、`licenses/LICENSE.txt` |
 | waitress | 3.0.2 | ZPL 2.1 | `waitress-3.0.2.dist-info/METADATA`、`LICENSE.txt` |
 | jpholiday | 1.0.3 | MIT | `jpholiday-1.0.3.dist-info/METADATA`、`licenses/LICENSE` |
+| pypdf | 7.3.0 | BSD-3-Clause | `pypdf-7.3.0.dist-info/METADATA`、`licenses/LICENSE` |
 | pytest（テスト用。動かすだけなら不要） | 9.2.0 | MIT | `pytest-9.2.0.dist-info/METADATA`、`licenses/LICENSE` |
 
 Flask と一緒に自動で入る部品（Werkzeug、Jinja2、Click、ItsDangerous、MarkupSafe、Blinker）は、配布情報の表示では BSD 系または MIT です（Werkzeug・Click・MarkupSafe は `BSD-3-Clause` の表示を確認、Jinja2・ItsDangerous は BSD License、Blinker は MIT License の分類表示を確認）。ライセンス全文までは確認していません（未確認）。
