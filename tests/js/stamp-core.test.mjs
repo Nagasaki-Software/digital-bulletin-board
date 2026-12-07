@@ -30,9 +30,17 @@ test("短い苗字は最大の大きさで、上の段の真ん中に入る", ()
   assert.equal(lay.date.size, 3.6);
 });
 
-test("長い所属・役職（10文字）は縮めて収める", () => {
-  const lay = check({ nameW: 2, dateW: 4.6, titleW: 10 });
-  assert.ok(lay.title.size < 3.2 && lay.title.squeeze === 1);
+test("所属・役職（7文字）は縮めて、横に詰めずに収める", () => {
+  const lay = check({ nameW: 2, dateW: 4.6, titleW: 7 });
+  assert.ok(lay.title.size < 3.2 && lay.title.size > 1.4 && lay.title.squeeze === 1);
+});
+
+test("所属・役職は長さによらず、下の段の見た目の中央（横線のすぐ下ではない）に置く", () => {
+  const ys = [3, 7, 10, 30].map(titleW => check({ nameW: 2, dateW: 4.6, titleW }).title.y);
+  for (const y of ys) {
+    assert.equal(y, ys[0]);
+    assert.ok(y > 5.7 && y < 5.95, `所属の位置 ${y}mm`);
+  }
 });
 
 test("とても長い所属（30文字）は最小の大きさで横に詰める", () => {

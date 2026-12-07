@@ -10,6 +10,12 @@ const SIDE_MM = 0.5; // 円と文字の左右のすき間
 const MIN_MM = 1.4; // これより小さくはしない（入らなければ横に詰める）
 const STEP_MM = 0.05;
 const MIDDLE = (R_MM + BAND_MM) / 2; // 上下の段の真ん中
+// 下の段（横線から下の弓形）の重心。所属・役職は長さによらずここに置くと、見た目で段の中央に見える
+const LOWER_CENTER = (() => {
+  const h = Math.sqrt(R_MM * R_MM - BAND_MM * BAND_MM);
+  const area = R_MM * R_MM * Math.acos(BAND_MM / R_MM) - BAND_MM * h;
+  return (2 / 3) * h ** 3 / area;
+})();
 
 export function chordHalf(y) {
   const v = R_MM * R_MM - y * y;
@@ -35,7 +41,7 @@ export function layoutStamp({ nameW, dateW, titleW }) {
   return {
     name: fitRow(nameW, 4.0, [() => -MIDDLE, s => -(BAND_MM + GAP_MM + s / 2)]),
     date: fitRow(dateW, 3.6, [() => 0]),
-    title: fitRow(titleW, 3.2, [() => MIDDLE, s => BAND_MM + GAP_MM + s / 2]),
+    title: fitRow(titleW, 3.2, [() => LOWER_CENTER]),
   };
 }
 

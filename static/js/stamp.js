@@ -6,7 +6,7 @@ import { MASK_PX, STAMP_MM, STAMP_PT, R_MM, BAND_MM, LINE_MM, chordHalf, layoutS
 const $ = id => document.getElementById(id);
 const POLL_MS = 1500;
 const IDLE_MS = 60000;
-const FONT = '"Meiryo", "メイリオ", sans-serif';
+const FONT = '"Yu Mincho", "游明朝", "MS Mincho", "ＭＳ 明朝", serif'; // 印は明朝（Windows 11 に最初から入っている字体）
 const RED = "#FF0000";
 const BUTTONS = {
   menu: ["stamp-start", "stamp-erase", "stamp-end"],
