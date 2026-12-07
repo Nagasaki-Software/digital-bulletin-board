@@ -15,3 +15,5 @@ logs/
 backups/
 server_port.txt
 admin_key.txt
+nfc-reader/nfc-reader.txt
+nfc-reader/nfc-reader.log
