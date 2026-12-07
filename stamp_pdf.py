@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import threading
+import time
 import zlib
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -19,6 +20,8 @@ MASK_PX = 472  # 20mm を約600dpiで描いた印の絵
 NM_PREFIX = "dbb-stamp-"  # 掲示板が押した印の目印（/NM）
 FLAGS = 4 | 128  # 印刷する + ロック
 BACKUP_KEEP = 10
+REPLACE_TRIES = 11  # 置き換えを断られたときの試す回数（間に0.25秒ずつ、計2.5秒待つ）
+REPLACE_WAIT_S = 0.25
 _BACKUP_TAIL = re.compile(r"_\d{8}_\d{6}_\d{6}\.pdf")
 _MATRIX = {90: (0, 1, -1, 0, 0, 0), 180: (-1, 0, 0, -1, 0, 0), 270: (0, -1, 1, 0, 0, 0)}
 
@@ -196,9 +199,17 @@ def _save(path, key, original, current, writer, backup_dir, now):
         _unlink(tmp)
         raise StampError(f"PDF のフォルダに書き込めません（{e.strerror or e}）") from None
     try:
-        if file_version(path) != current:
-            raise StampError("PDF が更新されています。表示し直してから押してください")
-        os.replace(tmp, path)
+        # 掲示板が同じ PDF を画面へ送っている最中は、Windows が置き換えを一瞬断る。0.25秒ごとに約2.5秒まで待つ
+        for i in range(REPLACE_TRIES):
+            if file_version(path) != current:
+                raise StampError("PDF が更新されています。表示し直してから押してください")
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if i == REPLACE_TRIES - 1:
+                    raise
+                time.sleep(REPLACE_WAIT_S)
     except PermissionError:
         _unlink(tmp)
         raise StampError("ほかの人がこの PDF を開いているため押せません。閉じてから押してください") from None

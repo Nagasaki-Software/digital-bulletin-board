@@ -36,6 +36,9 @@ def own_addresses():
     return addrs
 
 
+_EXCEL_NUMBER = re.compile(r"\d+(\.\d+)?E\+\d+", re.IGNORECASE)  # Excel が長い数字を 1.11111E+15 のように変えたもの
+
+
 class Users:
     """押印者の CSV（カード番号,苗字,所属・役職。1行目は見出し）。更新時刻か大きさが変わったら読み直す。"""
 
@@ -49,8 +52,13 @@ class Users:
     @staticmethod
     def _load(path):
         data, warnings = {}, []
-        with open(path, encoding="utf-8-sig", newline="") as f:
-            rows = list(csv.reader(f))
+        try:
+            with open(path, encoding="utf-8-sig", newline="") as f:
+                rows = list(csv.reader(f))
+        except UnicodeDecodeError:
+            # Excel の「CSV（コンマ区切り）」は Shift-JIS で保存される
+            with open(path, encoding="cp932", newline="") as f:
+                rows = list(csv.reader(f))
         for n, row in enumerate(rows[1:], 2):
             if not row or all(not c.strip() for c in row):
                 continue
@@ -58,7 +66,9 @@ class Users:
                 warnings.append(f"{n}行目: 列が足りません（カード番号,苗字,所属・役職）")
                 continue
             card, name, title = normalize_card(row[0]), row[1].strip(), row[2].strip()
-            if not card:
+            if not card and _EXCEL_NUMBER.fullmatch(row[0].strip()):
+                warnings.append(f"{n}行目: カード番号が Excel で数字（{row[0].strip()}）に変わっています。メモ帳で直してください")
+            elif not card:
                 warnings.append(f"{n}行目: カード番号の形が正しくありません")
             elif not name:
                 warnings.append(f"{n}行目: 苗字が空です")
@@ -106,14 +116,17 @@ class CardDesk:
             return None
         return s
 
-    def take(self, ip):
-        """画面からの問い合わせ。新しくかざされていれば押印中にする（時間は延ばさない）。"""
+    def take(self, ip, touch=False):
+        """画面からの問い合わせ。新しくかざされていれば押印中にする。
+        touch=True は押印中の画面からの問い合わせで、時間を延ばす（終わりは画面の60秒で決める）。"""
         now = self._clock()
         with self._lock:
             t = self._tapped.pop(ip, None)
             if t and now - t[1] <= CARD_TTL:
                 self._session[ip] = [t[0], now]
             s = self._alive(ip, now)
+            if s and touch:
+                s[1] = now
             return s[0] if s else None
 
     def active(self, ip, touch=True):

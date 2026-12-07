@@ -67,7 +67,7 @@ def register_stamp_routes(app, *, rt, db, bad, json_body, today_func, doc_target
 
     @app.get("/api/card/me")
     def api_card_me():
-        card = desk.take(me())
+        card = desk.take(me(), touch=request.args.get("touch") == "1")
         u = person(card)
         return jsonify({"user": u, "unknown": card if card and not u else None, "date": stamp.date_text(today_func())})
 
@@ -102,6 +102,17 @@ def register_stamp_routes(app, *, rt, db, bad, json_body, today_func, doc_target
             s["name"] = r["name"] if r else ""
             s["mine"] = bool(r and card and r["card"] == card and not r["deleted_at"])
         return jsonify({"version": version, "stamps": found})
+
+    # 画面が PDF を読み込む直前に聞く版（中を読まないので軽い）。押すときにこの版を送り、差し替えに気づく
+    @app.get("/api/stamps/version")
+    def api_stamps_version():
+        t = target(request.args)
+        if t is None:
+            return bad("文書が見つかりません", 404)
+        try:
+            return jsonify({"version": sp.file_version(t[0])})
+        except OSError:
+            return bad("文書が見つかりません", 404)
 
     @app.post("/api/stamps")
     def api_stamp_add():

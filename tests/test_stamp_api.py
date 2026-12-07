@@ -4,6 +4,7 @@ from datetime import date
 
 from pypdf import PdfReader
 
+import stamp
 import stamp_pdf as sp
 from app import create_app
 from test_stamp_pdf import make_pdf
@@ -50,6 +51,29 @@ def test_card_reaches_only_the_same_pc_and_gives_name_and_date(tmp_path):
     c.post("/api/card/end", json={}, environ_base=LAN_A)
     assert c.get("/api/card/me", environ_base=LAN_A).get_json()["user"] is None
 
+
+def test_card_me_with_touch_keeps_the_session(tmp_path, monkeypatch):
+    clock = [0.0]
+    desk_class = stamp.CardDesk
+    monkeypatch.setattr(stamp, "CardDesk", lambda: desk_class(lambda: clock[0]))
+    c, _ = setup(tmp_path)
+    sign_in(c)
+    for t in (50, 100):
+        clock[0] = t
+        assert c.get("/api/card/me?touch=1", environ_base=LAN_A).get_json()["user"]["name"] == "青木"
+    clock[0] = 150
+    assert press(c).status_code == 200
+    clock[0] = 211
+    assert c.get("/api/card/me", environ_base=LAN_A).get_json()["user"] is None
+
+def test_version_alone_is_cheap_and_matches_the_stamp_list(tmp_path):
+    c, pdf = setup(tmp_path)
+    q = {"doc": 0, "file": "回覧.pdf"}
+    v = c.get("/api/stamps/version", query_string=q).get_json()["version"]
+    assert v == info(c)["version"]
+    pdf.write_bytes(pdf.read_bytes() + b"%")  # 差し替えられた
+    assert c.get("/api/stamps/version", query_string=q).get_json()["version"] != v
+    assert c.get("/api/stamps/version", query_string={"doc": 0, "file": "ない.pdf"}).status_code == 404
 
 def test_unknown_card_and_bad_number(tmp_path):
     c, _ = setup(tmp_path)

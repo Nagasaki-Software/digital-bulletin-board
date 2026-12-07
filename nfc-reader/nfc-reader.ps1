@@ -108,17 +108,33 @@ if (-not $Show) {
 }
 
 $configPath = Join-Path $here "nfc-reader.txt"
+function Read-Server {
+    (Get-Content -LiteralPath $configPath -Encoding UTF8 -TotalCount 1).Trim().TrimEnd("/")
+}
 if (-not (Test-Path -LiteralPath $configPath)) {
     Write-Log "nfc-reader.txt がありません。カード読み取りの設定.bat を実行してください"
     exit 1
 }
-$server = (Get-Content -LiteralPath $configPath -Encoding UTF8 -TotalCount 1).Trim().TrimEnd("/")
+$server = Read-Server
+$configTime = (Get-Item -LiteralPath $configPath).LastWriteTimeUtc
 Write-Log "開始しました（送り先 $server）"
 
 # 内蔵の IC カードリーダーがある PC でも RC-S300 のカードを拾えるよう、つながっているリーダーを毎回すべて見る
 $known = ""
 $last = $null
 while ($true) {
+    # 設定.bat をやり直して送り先が変わったら、Windows を再起動しなくても次から新しい送り先へ送る
+    try {
+        $t = (Get-Item -LiteralPath $configPath).LastWriteTimeUtc
+        if ($t -ne $configTime) {
+            $new = Read-Server
+            $configTime = $t
+            if ($new -and $new -ne $server) {
+                $server = $new
+                Write-Log "送り先を変えました（$server）"
+            }
+        }
+    } catch { }  # 書き換えの途中で読めなかったときは、次の回に読み直す
     $readers = @([Pcsc]::Readers())
     $names = $readers -join " / "
     if ($names -ne $known) {

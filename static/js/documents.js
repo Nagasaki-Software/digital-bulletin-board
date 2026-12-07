@@ -140,8 +140,18 @@ function loadDoc(url) {
 }
 
 let bust = 0; // 日付印を押した後、ブラウザに残った古い PDF を使わないための値
-const canvasInfo = new WeakMap(); // 描いた canvas → { file, page, vp }（押す場所を PDF の座標に直すため）
+const canvasInfo = new WeakMap(); // 描いた canvas → { file, page, vp, version }（押す場所を PDF の座標に直すため）
 const pdfUrl = name => `/api/documents/${currentIndex}/pdf/${encodeURIComponent(name)}${bust ? `?t=${bust}` : ""}`;
+let docVersion = null; // 1枚表示の PDF を読み込む直前に聞いた版
+
+// PDF を読み込む「前に」版を聞いておく。押すときにこの版を送るので、見ている間に差し替えられていれば押せない（古い版のまま押さない）
+async function fileVersion(name) {
+  try {
+    return (await api("GET", `/api/stamps/version?doc=${currentIndex}&file=${encodeURIComponent(name)}`, undefined, 5000)).version;
+  } catch (e) {
+    return null; // 表示は続ける（このファイルには押せず、読み直しを頼む）
+  }
+}
 
 function cancelGrid() {
   for (const j of gridJobs) {
@@ -271,6 +281,8 @@ async function openFile(name, viaGrid = false, keep = null) {
   dropDoc();
   resetIdle();
   try {
+    const version = await fileVersion(name);
+    if (my !== token) return;
     const loaded = await loadDoc(pdfUrl(name));
     if (my !== token) {
       // 読み込み中に別の表示へ切り替わった・閉じられた。後から届いた分は捨てる（失敗側は切替時の cancelLoad で止まっている）
@@ -279,6 +291,7 @@ async function openFile(name, viaGrid = false, keep = null) {
     }
     loadTask = null;
     doc = loaded;
+    docVersion = version;
     currentFile = name;
     $("doc-pages-grid").hidden = doc.numPages < 2;
     // 前に見ていたページ・拡大率・位置から始める（設定で「覚える」のときだけ。PDF が差し替えられていれば1ページ目から）
@@ -338,7 +351,7 @@ async function renderPage() {
     renderTask = p.render({ canvasContext: ctx, viewport: vp });
     await renderTask.promise;
     renderTask = null;
-    canvasInfo.set(c, { file: currentFile, page: pageNum, vp });
+    canvasInfo.set(c, { file: currentFile, page: pageNum, vp, version: docVersion });
     if (d !== doc) return;
     showMsg("");
     $("doc-page").textContent = `${pageNum} / ${d.numPages}`;
@@ -406,6 +419,8 @@ async function showGrid(start) {
 }
 
 async function renderTile(name, box, my) {
+  const version = await fileVersion(name);
+  if (my !== token) return;
   const { task, promise } = openPdf(pdfUrl(name));
   const job = { task };
   gridJobs.push(job);
@@ -430,7 +445,7 @@ async function renderTile(name, box, my) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     await p.render({ canvasContext: ctx, viewport: vp }).promise;
     if (my !== token) return;
-    canvasInfo.set(c, { file: name, page: 1, vp });
+    canvasInfo.set(c, { file: name, page: 1, vp, version });
     box.textContent = "";
     box.appendChild(c);
   } catch (e) {
@@ -511,7 +526,7 @@ async function renderPageTile(d, n, box, my) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     await p.render({ canvasContext: ctx, viewport: vp }).promise;
     if (my !== token) return;
-    canvasInfo.set(c, { file: currentFile, page: n, vp });
+    canvasInfo.set(c, { file: currentFile, page: n, vp, version: docVersion });
     box.textContent = "";
     box.appendChild(c);
   } catch (e) {

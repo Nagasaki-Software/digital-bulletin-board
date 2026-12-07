@@ -20,6 +20,13 @@ def test_ps1_is_utf8_with_bom_and_crlf():
     assert "0xFF, 0xCA, 0x00, 0x00, 0x00" in text and "/api/card" in text
 
 
+def test_ps1_rereads_the_address_when_the_setting_changes():
+    # 設定.bat をやり直して送り先を変えたとき、Windows を再起動しなくても新しい送り先へ送る（2つ目は起動できないため）
+    text = PS1.read_text(encoding="utf-8-sig")
+    loop = text[text.index("while ($true)"):]
+    assert "LastWriteTimeUtc" in loop and "Read-Server" in loop
+
+
 @pytest.mark.parametrize("bat", BATS, ids=lambda p: p.name)
 def test_bat_is_cp932_with_crlf(bat):
     raw = bat.read_bytes()

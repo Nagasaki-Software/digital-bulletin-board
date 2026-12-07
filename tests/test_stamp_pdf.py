@@ -174,12 +174,51 @@ def test_locked_file_keeps_original(tmp_path, monkeypatch):
     def locked(src, dst):
         raise PermissionError(13, "使用中")
 
+    waits = []
     monkeypatch.setattr(sp.os, "replace", locked)
+    monkeypatch.setattr(sp.time, "sleep", waits.append)
     with pytest.raises(sp.StampError, match="開いているため") as e:
         stamp(pdf, tmp_path / "bk")
     assert e.value.code == 409
     assert pdf.read_bytes() == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["a.pdf", "bk"]  # 仮ファイルは残らない
+    assert 2 <= sum(waits) <= 3  # 少し待ってから諦める
+
+
+def test_briefly_busy_file_is_retried(tmp_path, monkeypatch):
+    # 掲示板が同じ PDF を画面へ送っている最中は、Windows が置き換えを一瞬断る。少し待てば押せる
+    pdf = make_pdf(tmp_path / "a.pdf")
+    real = sp.os.replace
+    calls = []
+
+    def busy_twice(src, dst):
+        calls.append(src)
+        if len(calls) <= 2:
+            raise PermissionError(13, "使用中")
+        real(src, dst)
+
+    monkeypatch.setattr(sp.os, "replace", busy_twice)
+    monkeypatch.setattr(sp.time, "sleep", lambda s: None)
+    stamp(pdf, tmp_path / "bk")
+    assert len(calls) == 3 and len(annots(pdf)) == 1
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["a.pdf", "bk"]
+
+
+def test_file_replaced_while_waiting_is_refused(tmp_path, monkeypatch):
+    pdf = make_pdf(tmp_path / "a.pdf")
+
+    def busy(src, dst):
+        raise PermissionError(13, "使用中")
+
+    def someone_replaces(s):
+        pdf.write_bytes(pdf.read_bytes() + b"%")  # 待っている間に、別の人が差し替えた
+        monkeypatch.setattr(sp.time, "sleep", lambda s: None)
+
+    monkeypatch.setattr(sp.os, "replace", busy)
+    monkeypatch.setattr(sp.time, "sleep", someone_replaces)
+    with pytest.raises(sp.StampError, match="更新されています"):
+        stamp(pdf, tmp_path / "bk")
+    assert annots(pdf) == []
 
 
 def test_encrypted_pdf_is_refused(tmp_path):

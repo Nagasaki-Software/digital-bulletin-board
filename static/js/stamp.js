@@ -29,7 +29,7 @@ let who = null; // { name, title, date }
 let unknown = null; // 未登録のカード番号
 let mode = "menu";
 let info = {}; // ファイル名 → { version, stamps }
-let pending = null; // 確かめ中の { file, page, x, y } または { file, nm }
+let pending = null; // 確かめ中の { file, page, x, y, version } または { file, nm }
 let marks = [];
 let idleTimer = null;
 let busy = false;
@@ -91,7 +91,7 @@ async function loadInfo(docIndex, file) {
   return r;
 }
 
-// カードを受け取ったとき・押した／消したあと: 表示中の PDF を最新に読み直し、版と印の一覧を取り直す
+// カードを受け取ったとき・押した／消したあと: 表示中の PDF を最新に読み直し、印の一覧（消すときに使う）を取り直す
 async function refresh() {
   info = {};
   if (!stampView()) return;
@@ -111,7 +111,7 @@ async function poll() {
   if (polling || !docsOpen()) return;
   polling = true;
   try {
-    const r = await api("GET", "/api/card/me");
+    const r = await api("GET", who || unknown ? "/api/card/me?touch=1" : "/api/card/me"); // 押印中はサーバー側の時間を延ばす
     if (r.user) {
       const same = who && who.name === r.user.name && who.title === r.user.title;
       who = { ...r.user, date: r.date };
@@ -218,7 +218,8 @@ async function onTap(e) {
   const cy = e.clientY - r.top;
   const [x, y] = t.vp.convertToPdfPoint(cx, cy);
   if (mode === "stamp") {
-    pending = { file: t.file, page: t.page, x, y };
+    if (!t.version) return setMsg("この文書の版を確かめられませんでした。一覧に戻って開き直してください", true);
+    pending = { file: t.file, page: t.page, x, y, version: t.version };
     const size = STAMP_PT * t.vp.scale;
     const img = stampCanvas(RED);
     img.className = "stamp-preview" + (canvas.closest("#doc-grid") ? " in-grid" : "");
@@ -260,9 +261,9 @@ async function confirm() {
     if (erasing) {
       await api("POST", "/api/stamps/delete", { doc: v.docIndex, file: p.file, nm: p.nm }, 30000);
     } else {
-      const meta = info[p.file] || (await loadInfo(v.docIndex, p.file));
       const mask = await maskBase64();
-      await api("POST", "/api/stamps", { doc: v.docIndex, file: p.file, version: meta.version, page: p.page, x: p.x, y: p.y, mask }, 30000);
+      // 版は、いま見ている絵を読み込む前に聞いたもの。その後に差し替えられていれば、サーバーが断る
+      await api("POST", "/api/stamps", { doc: v.docIndex, file: p.file, version: p.version, page: p.page, x: p.x, y: p.y, mask }, 30000);
     }
     pending = null;
     clearMarks();
@@ -355,6 +356,12 @@ export function initStamp() {
   $("doc-canvas-wrap").addEventListener("touchstart", e => {
     if (e.touches.length > 1) cancelPending();
   }, { passive: true });
+  // 押す場所を探してページ送り・拡大・スクロールしているあいだも、押印を続ける
+  for (const ev of ["pointerdown", "wheel", "keydown"]) {
+    $("documents").addEventListener(ev, () => {
+      if (who || unknown) resetIdle();
+    }, { capture: true, passive: true });
+  }
   // 文書を閉じたら（操作なしで戻ったときも）、押印も終わる
   new MutationObserver(() => {
     if (!docsOpen()) end(true);
