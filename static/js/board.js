@@ -14,6 +14,7 @@ import { initTheme, setDefaultTheme } from "./theme.js";
 import { initClock } from "./clock.js";
 import { initTelop, updateTelop } from "./telop.js";
 import { initAdminSettings } from "./admin-settings.js";
+import { initStamp } from "./stamp.js";
 
 const MIN_SCHEDULE_ROWS = 7;
 const MIN_HOLIDAY_ROWS = 2;
@@ -549,6 +550,7 @@ initAdminSettings({
     } catch (_) {}
   },
 });
+initStamp();
 // リンク先を開いている間は災害事例を止める（文書の閲覧と同時には開かない）。閉じて掲示板が見えてから再開する
 initLinks({
   onOpen: () => {

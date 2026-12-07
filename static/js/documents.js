@@ -139,7 +139,9 @@ function loadDoc(url) {
   return promise;
 }
 
-const pdfUrl = name => `/api/documents/${currentIndex}/pdf/${encodeURIComponent(name)}`;
+let bust = 0; // 日付印を押した後、ブラウザに残った古い PDF を使わないための値
+const canvasInfo = new WeakMap(); // 描いた canvas → { file, page, vp }（押す場所を PDF の座標に直すため）
+const pdfUrl = name => `/api/documents/${currentIndex}/pdf/${encodeURIComponent(name)}${bust ? `?t=${bust}` : ""}`;
 
 function cancelGrid() {
   for (const j of gridJobs) {
@@ -250,7 +252,7 @@ async function openFolder(index, label) {
   }
 }
 
-async function openFile(name, viaGrid = false) {
+async function openFile(name, viaGrid = false, keep = null) {
   saveCurrentPos();
   const my = ++token;
   cancelGrid();
@@ -280,7 +282,9 @@ async function openFile(name, viaGrid = false) {
     currentFile = name;
     $("doc-pages-grid").hidden = doc.numPages < 2;
     // 前に見ていたページ・拡大率・位置から始める（設定で「覚える」のときだけ。PDF が差し替えられていれば1ページ目から）
-    const pos = memoryOn() ? recallPos(readPosStore(), posKey(name), doc.fingerprints[0], doc.numPages) : null;
+    const pos = keep
+      ? { ...keep, page: Math.min(Math.max(1, keep.page), doc.numPages) }
+      : memoryOn() ? recallPos(readPosStore(), posKey(name), doc.fingerprints[0], doc.numPages) : null;
     if (pos) {
       pageNum = pos.page;
       zoom = pos.zoom;
@@ -334,6 +338,7 @@ async function renderPage() {
     renderTask = p.render({ canvasContext: ctx, viewport: vp });
     await renderTask.promise;
     renderTask = null;
+    canvasInfo.set(c, { file: currentFile, page: pageNum, vp });
     if (d !== doc) return;
     showMsg("");
     $("doc-page").textContent = `${pageNum} / ${d.numPages}`;
@@ -425,6 +430,7 @@ async function renderTile(name, box, my) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     await p.render({ canvasContext: ctx, viewport: vp }).promise;
     if (my !== token) return;
+    canvasInfo.set(c, { file: name, page: 1, vp });
     box.textContent = "";
     box.appendChild(c);
   } catch (e) {
@@ -505,6 +511,7 @@ async function renderPageTile(d, n, box, my) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     await p.render({ canvasContext: ctx, viewport: vp }).promise;
     if (my !== token) return;
+    canvasInfo.set(c, { file: currentFile, page: n, vp });
     box.textContent = "";
     box.appendChild(c);
   } catch (e) {
@@ -638,4 +645,34 @@ wrap.addEventListener("wheel", e => {
 // 何か操作するたびに「一定時間操作なしで戻る」を数え直す
 for (const ev of ["pointerdown", "touchstart", "touchmove", "wheel", "scroll", "keydown"]) {
   $("documents").addEventListener(ev, resetIdle, { capture: true, passive: true });
+}
+
+// ---- 日付印（stamp.js）から使う ----
+export function stampView() {
+  if (!$("doc-viewer").hidden && currentFile && doc) return { docIndex: currentIndex, files: [currentFile] };
+  if (!$("doc-grid-view").hidden) {
+    if (gridMode === "files") return { docIndex: currentIndex, files: folderFiles.slice(gridStart, gridStart + GRID_SIZE) };
+    if (currentFile) return { docIndex: currentIndex, files: [currentFile] };
+  }
+  return null;
+}
+
+export function canvasTarget(canvas) {
+  return canvasInfo.get(canvas) || null;
+}
+
+export async function reloadForStamp() {
+  bust = Date.now();
+  const keep = { page: pageNum, zoom, ...lastScroll };
+  if (!$("doc-viewer").hidden && currentFile) {
+    await openFile(currentFile, fromGrid, keep);
+  } else if (!$("doc-grid-view").hidden) {
+    if (gridMode === "files") {
+      await showGrid(gridStart);
+    } else if (currentFile) {
+      const start = pageGridStart;
+      await openFile(currentFile, fromGrid, keep);
+      if (doc) await showPageGrid(start);
+    }
+  }
 }

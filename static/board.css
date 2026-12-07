@@ -284,7 +284,7 @@ html.uhd #equipment-wrap { max-height: calc(3.5rem + 3 * 4.25rem + 6px); }
 .docs-foot .opt { min-width: 6rem; }
 .foot-count { min-width: 10rem; padding: 0 .5rem; font-size: 1.8rem; text-align: center; white-space: nowrap; }
 .foot-main { font-weight: 700; color: var(--chip-on-text); border-color: var(--chip-on-border); }
-#doc-canvas-wrap { flex: 1; overflow: auto; text-align: center; background: #777777; touch-action: pan-x pan-y; }
+#doc-canvas-wrap { position: relative; flex: 1; overflow: auto; text-align: center; background: #777777; touch-action: pan-x pan-y; }
 .doc-grid-btn { grid-column: 1 / -1; min-height: 5.5rem; font-weight: 700; color: var(--chip-on-text); border-color: var(--chip-on-border); }
 .opt:disabled { opacity: .4; }
 #doc-grid-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -294,7 +294,7 @@ html.uhd #equipment-wrap { max-height: calc(3.5rem + 3 * 4.25rem + 6px); }
 .doc-tile { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0; color: #FFFFFF; background: #5F5F5F;
             border: 0; font: inherit; cursor: pointer; }
 .doc-tile.empty { background: transparent; cursor: default; }
-.tile-page { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 1.6rem; }
+.tile-page { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 1.6rem; }
 .tile-name { flex: none; padding: .3rem .8rem; font-size: 1.3rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
              background: rgba(0, 0, 0, .5); }
 
@@ -324,3 +324,17 @@ html.uhd #equipment-wrap { max-height: calc(3.5rem + 3 * 4.25rem + 6px); }
 #wb-pages { position: absolute; bottom: 1.2rem; left: 50%; transform: translateX(-50%); z-index: 3; padding: .5rem .8rem; background: var(--card); border: 2px solid var(--border); border-radius: .8rem; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
 #wb-pages[hidden] { display: none; }
 #wb-pageno { font-size: 1.7rem; font-weight: 700; min-width: 6.5rem; text-align: center; }
+
+/* 日付印 */
+#stamp-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex: none; padding: .8rem 2rem;
+             color: #000000; background: #FFF4E5; border-top: 3px solid #E60012; font-size: 1.8rem; }
+#stamp-bar[hidden], #stamp-bar .opt[hidden] { display: none; }
+.stamp-text { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+#stamp-who { font-weight: 700; }
+#stamp-msg.error { color: #C00000; font-weight: 700; }
+.stamp-actions { display: flex; flex: none; gap: 1rem; }
+.stamp-actions .opt { min-width: 8rem; }
+.stamp-preview { position: absolute; pointer-events: none; opacity: .8; }
+.stamp-preview.in-grid { outline: 3px dashed #E60012; outline-offset: 6px; }
+.stamp-erase-mark { position: absolute; pointer-events: none; border: 4px solid #0050C8; border-radius: 50%; }
+.card-check-result { white-space: pre-line; }
