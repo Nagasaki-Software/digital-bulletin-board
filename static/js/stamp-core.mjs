@@ -59,3 +59,8 @@ export function toBase64(bytes) {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+
+// かざすたびに変わる番号か（ISO14443 Type A の使い捨て番号は 08 で始まる4バイト。スマートフォンのタッチ決済などがこれで応える）
+export function isChangingId(card) {
+  return typeof card === "string" && /^08[0-9A-F]{6}$/.test(card);
+}

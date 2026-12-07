@@ -1,7 +1,7 @@
 // 日付印: カードをかざした人が、文書の PDF に日付印を押す・自分の印を消す（書き込みはサーバー）
 import { api } from "./api.js";
 import { stampView, canvasTarget, reloadForStamp } from "./documents.js";
-import { MASK_PX, STAMP_MM, STAMP_PT, R_MM, BAND_MM, LINE_MM, chordHalf, layoutStamp, hitStamp, toBase64 } from "./stamp-core.mjs";
+import { MASK_PX, STAMP_MM, STAMP_PT, R_MM, BAND_MM, LINE_MM, chordHalf, layoutStamp, hitStamp, toBase64, isChangingId } from "./stamp-core.mjs";
 
 const $ = id => document.getElementById(id);
 const POLL_MS = 1500;
@@ -47,7 +47,11 @@ function showBar() {
   $("stamp-bar").hidden = !on;
   if (!on) return;
   const key = unknown ? "unknown" : mode;
-  $("stamp-who").textContent = who ? `${who.name}さん（${who.title}）` : `登録されていないカードです（番号: ${unknown}）`;
+  $("stamp-who").textContent = who
+    ? `${who.name}さん（${who.title}）`
+    : isChangingId(unknown)
+      ? "スマートフォンは使えません。社員証などのカードをかざしてください"
+      : `登録されていないカードです（番号: ${unknown}）`;
   for (const id of ["stamp-start", "stamp-erase", "stamp-ok", "stamp-cancel", "stamp-end"]) $(id).hidden = !BUTTONS[key].includes(id);
   $("stamp-ok").textContent = mode === "confirm-erase" ? "消す" : "ここに押す";
   $("stamp-cancel").textContent = mode === "confirm-erase" ? "やめる" : "やり直す";
@@ -331,7 +335,12 @@ function initCardCheck() {
         const warn = r.warnings && r.warnings.length ? `\nCSV の注意: ${r.warnings.join(" / ")}` : "";
         if (r.card) {
           stop();
-          out.textContent = `${head}\nカード番号: ${r.card}　${r.user ? `登録済み: ${r.user.name}（${r.user.title}）` : "CSV に未登録です"}${warn}`;
+          const state = isChangingId(r.card)
+            ? "かざすたびに変わる番号です（スマートフォンなど）。登録しても使えません。カードをかざしてください"
+            : r.user
+              ? `登録済み: ${r.user.name}（${r.user.title}）`
+              : "CSV に未登録です";
+          out.textContent = `${head}\nカード番号: ${r.card}　${state}${warn}`;
         } else {
           out.textContent = `${head}\nカードを待っています…${warn}`;
         }
