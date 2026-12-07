@@ -9,6 +9,8 @@ telop/
 data/board.db
 data/board.db-wal
 data/board.db-shm
+data/stamp_users.csv
+data/stamp_backups/
 accident_cases/
 documents/
 logs/
