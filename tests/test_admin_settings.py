@@ -36,6 +36,8 @@ NEW_GET = {
     "accident_folder": "accident_cases",
     "companies_folder": "data/companies",
     "constructions_folder": "data/constructions",
+    "stamp_users_file": "data/stamp_users.csv",
+    "stamp_backup_folder": "data/stamp_backups",
     "links": {"items": [], "max_stay_seconds": 300},
 }
 

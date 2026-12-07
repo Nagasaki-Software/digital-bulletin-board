@@ -47,7 +47,8 @@ def config_paths(old):
     if not isinstance(cfg, dict):
         return []
     out = [cfg.get(k) for k in ("accident_folder", "whiteboard_save_folder", "whiteboard_pdf_folder",
-                                "companies_folder", "constructions_folder", "custom_holidays_file")]
+                                "companies_folder", "constructions_folder", "custom_holidays_file",
+                                "stamp_users_file", "stamp_backup_folder")]
     telop = cfg.get("telop")
     if isinstance(telop, dict):
         out.append(telop.get("folder"))

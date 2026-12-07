@@ -117,6 +117,8 @@ async function load() {
     $("accident-folder").value = s.accident_folder || "";
     $("companies-folder").value = s.companies_folder || "";
     $("constructions-folder").value = s.constructions_folder || "";
+    $("stamp-users-file").value = s.stamp_users_file || "";
+    $("stamp-backup-folder").value = s.stamp_backup_folder || "";
     const ln = s.links || {};
     for (let i = 0; i < LINK_ROWS; i++) {
       const it = (ln.items || [])[i];
@@ -203,6 +205,8 @@ function collect() {
       accident_folder: $("accident-folder").value.trim(),
       companies_folder: $("companies-folder").value.trim(),
       constructions_folder: $("constructions-folder").value.trim(),
+      stamp_users_file: $("stamp-users-file").value.trim(),
+      stamp_backup_folder: $("stamp-backup-folder").value.trim(),
       links: { items: linkItems, max_stay_seconds: stay },
     },
   };

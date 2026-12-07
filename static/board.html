@@ -336,6 +336,20 @@
           <span>30〜3600。戻る前に、描いてあれば自動で保存します</span>
         </div>
         <p class="hint">保存フォルダは、このアプリを動かしているPC（サーバー）から見た場所で書きます。//server/share/ホワイトボード のようなネットワークの場所も使えます（ドライブ文字は避けてください）。PDFは日付と時刻の名前で保存されます。</p>
+        <p class="setting-title">日付印</p>
+        <div class="field-line">
+          <label for="stamp-users-file">押印者の CSV</label>
+          <input id="stamp-users-file" class="f-folder" type="text" maxlength="260" placeholder="空欄=data/stamp_users.csv">
+        </div>
+        <div class="field-line">
+          <label for="stamp-backup-folder">押印前の控えのフォルダ</label>
+          <input id="stamp-backup-folder" class="f-folder" type="text" maxlength="260" placeholder="空欄=data/stamp_backups">
+        </div>
+        <div class="field-line">
+          <button id="card-check" class="opt" type="button">カード番号を調べる</button>
+          <span id="card-check-result" class="card-check-result"></span>
+        </div>
+        <p class="hint">CSV は「カード番号,苗字,所属・役職」の3列で、1行目は見出しです（UTF-8 で保存）。カード番号は［カード番号を調べる］を押してから、この端末のリーダーにかざすと出ます。カード読み取りの設定.bat に入れるアドレス: <span id="card-reader-address"></span></p>
         <p class="setting-title">リンクボタン（最大2つ）</p>
         <div class="doc-row">
           <input type="text" id="link-label-0" class="f-label" maxlength="100" placeholder="例: 設備点検システム">

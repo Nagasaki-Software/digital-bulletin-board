@@ -40,6 +40,8 @@ DEFAULTS = {
     "whiteboard_save_folder": "whiteboard",
     "whiteboard_pdf_folder": "whiteboard_pdfs",
     "whiteboard_idle_seconds": 180,
+    "stamp_users_file": "data/stamp_users.csv",
+    "stamp_backup_folder": "data/stamp_backups",
     "server": {"host": "0.0.0.0", "port": 5100},  # 起動時に1回だけ読む（変えたら再起動）
 }
 
@@ -205,6 +207,8 @@ def load_config(path):
     take(user, "companies_folder", "companies_folder", _path, cfg)
     take(user, "constructions_folder", "constructions_folder", _path, cfg)
     take(user, "whiteboard_idle_seconds", "whiteboard_idle_seconds", _wb_idle, cfg, "秒")
+    take(user, "stamp_users_file", "stamp_users_file", _file_path, cfg)
+    take(user, "stamp_backup_folder", "stamp_backup_folder", _path, cfg)
 
     if "documents" in user:
         docs = user["documents"]
@@ -386,8 +390,19 @@ def clean_admin_settings(body):
         if _file_path(path) is _BAD:
             raise ValueError("会社の休日ファイルに「..」は使えません")
         clean["custom_holidays_file"] = path
+    if "stamp_users_file" in body:
+        path = body["stamp_users_file"]
+        if not isinstance(path, str):
+            raise ValueError("押印者の CSV は文字で入力してください")
+        path = path.strip() or DEFAULTS["stamp_users_file"]  # 空欄は既定の場所
+        if _path(path) is _BAD:
+            raise ValueError(f"押印者の CSV を正しく入力してください（{MAX_PATH}文字以内）")
+        if _file_path(path) is _BAD:
+            raise ValueError("押印者の CSV に「..」は使えません")
+        clean["stamp_users_file"] = path
     for key, label in (("whiteboard_save_folder", "ホワイトボードの保存フォルダ"), ("whiteboard_pdf_folder", "ホワイトボードの背景用PDFフォルダ"),
-                       ("accident_folder", "災害事例のフォルダ"), ("companies_folder", "所属・会社名のフォルダ"), ("constructions_folder", "工事件名のフォルダ")):
+                       ("accident_folder", "災害事例のフォルダ"), ("companies_folder", "所属・会社名のフォルダ"), ("constructions_folder", "工事件名のフォルダ"),
+                       ("stamp_backup_folder", "押印前の控えのフォルダ")):
         if key in body:
             clean[key] = _admin_folder(body[key], label, DEFAULTS[key])
     if "whiteboard_idle_seconds" in body:
@@ -514,7 +529,7 @@ def save_admin_settings(path, clean):
     if "idle_return_seconds" in clean["documents"]:
         data["documents"]["idle_return_seconds"] = clean["documents"]["idle_return_seconds"]
     for key in ("accident_seconds", "edit_lock_seconds", "custom_holidays_file", "whiteboard_save_folder", "whiteboard_pdf_folder", "whiteboard_idle_seconds",
-                "accident_folder", "companies_folder", "constructions_folder"):
+                "accident_folder", "companies_folder", "constructions_folder", "stamp_users_file", "stamp_backup_folder"):
         if key in clean:
             data[key] = clean[key]
     if clean.get("links"):

@@ -209,7 +209,8 @@ def _changed_groups(old, clean):
     if "custom_holidays_file" in clean and clean["custom_holidays_file"] != old["custom_holidays_file"]:
         out.append(f"会社の休日ファイル（{clean['custom_holidays_file']}）")
     for key, label in (("whiteboard_save_folder", "ホワイトボードの保存フォルダ"), ("whiteboard_pdf_folder", "ホワイトボードの背景用PDFフォルダ"), ("whiteboard_idle_seconds", "ホワイトボードの操作なし戻り"),
-                       ("accident_folder", "災害事例のフォルダ"), ("companies_folder", "所属・会社名のフォルダ"), ("constructions_folder", "工事件名のフォルダ")):
+                       ("accident_folder", "災害事例のフォルダ"), ("companies_folder", "所属・会社名のフォルダ"), ("constructions_folder", "工事件名のフォルダ"),
+                       ("stamp_users_file", "押印者のCSV"), ("stamp_backup_folder", "押印前の控えのフォルダ")):
         if key in clean and clean[key] != old[key]:
             out.append(f"{label}（{clean[key]}）")
     links = clean.get("links", {})
@@ -279,6 +280,8 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
             # 会社の休日ファイル（読むだけ）。既定の場所のときは、無くても警告しない
             holidays_file=_resolve(base, cfg["custom_holidays_file"]),
             holidays_label=None if cfg["custom_holidays_file"] == DEFAULTS["custom_holidays_file"] else cfg["custom_holidays_file"],
+            stamp_users_file=_resolve(base, cfg["stamp_users_file"]),
+            stamp_backup_dir=_resolve(base, cfg["stamp_backup_folder"]),
         )
 
     def ensure_folders(r):
@@ -472,6 +475,8 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
                 "accident_folder": cfg["accident_folder"],
                 "companies_folder": cfg["companies_folder"],
                 "constructions_folder": cfg["constructions_folder"],
+                "stamp_users_file": cfg["stamp_users_file"],
+                "stamp_backup_folder": cfg["stamp_backup_folder"],
                 "links": {"items": [dict(i) for i in cfg["links"]["items"]], "max_stay_seconds": cfg["links"]["max_stay_seconds"]},
             }
         )
