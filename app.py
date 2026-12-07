@@ -24,6 +24,7 @@ import accident as acc
 import masters as mst
 import telop
 import whiteboard as wb
+from stamp_api import register_stamp_routes
 from board_db import EQUIPMENT_FIELDS, HOLIDAY_FIELDS, SCHEDULE_FIELDS, BoardDB
 from config import DEFAULTS, clean_admin_settings, load_config, save_admin_settings
 
@@ -895,6 +896,11 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
         log.info("ホワイトボードを保存しました: %s", name)
         return jsonify({"ok": True, "name": name})
 
+    def doc_target(idx):
+        r = rt()
+        return (r.doc_dirs[idx], r.doc_buttons[idx]["label"]) if 0 <= idx < len(r.doc_dirs) else None
+
+    register_stamp_routes(app, rt=rt, db=db, bad=bad, json_body=json_body, today_func=today_func, doc_target=doc_target)
     return app
 
 

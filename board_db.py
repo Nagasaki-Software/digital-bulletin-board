@@ -38,6 +38,10 @@ CREATE TABLE IF NOT EXISTS equipment_rows(
 CREATE TABLE IF NOT EXISTS equipment_seeded(date TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS checked_genres(
     date TEXT NOT NULL, genre TEXT NOT NULL, PRIMARY KEY(date, genre));
+CREATE TABLE IF NOT EXISTS stamps(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, nm TEXT NOT NULL UNIQUE, doc_label TEXT NOT NULL, file TEXT NOT NULL,
+    page INTEGER NOT NULL, card TEXT NOT NULL, name TEXT NOT NULL, title TEXT NOT NULL,
+    stamped_at TEXT NOT NULL, ip TEXT NOT NULL, deleted_at TEXT);
 """
 
 
@@ -371,3 +375,24 @@ class BoardDB:
             else:
                 c.execute("DELETE FROM checked_genres WHERE date = ? AND genre = ?", (d, genre))
             self._bump(c)
+
+    # ---- 日付印の記録（掲示板の表示は変わらないので rev は上げない） ----
+    def add_stamp_record(self, **f):
+        with self._tx() as c:
+            c.execute(
+                "INSERT INTO stamps(nm, doc_label, file, page, card, name, title, stamped_at, ip) "
+                "VALUES (:nm, :doc_label, :file, :page, :card, :name, :title, :stamped_at, :ip)",
+                f,
+            )
+
+    def stamp_records(self, nms):
+        nms = list(nms)
+        if not nms:
+            return {}
+        with self._tx(write=False) as c:
+            rows = c.execute(f"SELECT * FROM stamps WHERE nm IN ({','.join('?' * len(nms))})", nms).fetchall()
+        return {r["nm"]: dict(r) for r in rows}
+
+    def mark_stamp_deleted(self, nm, when):
+        with self._tx() as c:
+            c.execute("UPDATE stamps SET deleted_at = ? WHERE nm = ? AND deleted_at IS NULL", (when, nm))
