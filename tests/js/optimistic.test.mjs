@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyLocal } from "../../static/js/optimistic.mjs";
+import { applyLocal, createFreshness } from "../../static/js/optimistic.mjs";
 
 function sample() {
   return {
@@ -85,4 +85,47 @@ test("先に書き換えられないもの（追加・削除・並べ替え・�
   assert.equal(applyLocal(s, "PATCH", "/api/schedule/999", { company: "x" }), false);
   assert.equal(applyLocal(null, "PATCH", "/api/schedule/1", { company: "x" }), false);
   assert.equal(JSON.stringify(s), before);
+});
+
+// LAN 越しで、操作のあとに一瞬だけ操作前の表示に戻らないように、古い取り直しの結果を捨てる
+test("取り直しの通信中に保存が始まったら、その取り直しの結果は出さない", () => {
+  const f = createFreshness();
+  const poll = f.request(); // 3秒ごとの取り直しを頼んだ
+  f.beginSave(); // 返事が来る前にジャンルを押した
+  assert.equal(poll(), false);
+  f.endSave();
+  assert.equal(poll(), false); // 保存が終わっても、押す前に頼んだ中身は古い
+  assert.equal(f.request()(), true); // 保存のあとに頼んだ取り直しは出す
+});
+
+test("続けて押したとき、前の保存のあとの取り直しは、次の保存が終わるまで出さない", () => {
+  const f = createFreshness();
+  f.beginSave(); // A を押した
+  f.beginSave(); // B を押した
+  f.endSave(); // A の保存が終わった
+  const afterA = f.request();
+  assert.equal(afterA(), false); // B がまだ保存中
+  f.endSave(); // B の保存が終わった
+  assert.equal(afterA(), false); // A のあとに頼んだ中身には、B が入っていないことがある
+  const afterB = f.request();
+  assert.equal(afterB(), true);
+});
+
+test("保存中かどうかを数で返す（開き直しを待つ判断に使う）", () => {
+  const f = createFreshness();
+  assert.equal(f.saving(), 0);
+  f.beginSave();
+  assert.equal(f.saving(), 1);
+  f.endSave();
+  assert.equal(f.saving(), 0);
+});
+
+test("必ず出す取り直し（行を足した直後など）は出し、それより前に頼んだ取り直しは捨てる", () => {
+  const f = createFreshness();
+  const poll = f.request();
+  const forced = f.requestForced();
+  assert.equal(forced(), true);
+  assert.equal(poll(), false);
+  f.beginSave();
+  assert.equal(forced(), true); // 保存中でも出す（呼んだ側がすぐ中身を使うため）
 });

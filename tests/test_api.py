@@ -67,6 +67,17 @@ def test_board_basics(env):
     assert b["warnings"] == []
 
 
+def test_board_carries_rev(env):
+    """画面の中身に、内容の版（/api/rev と同じ）を付ける。保存のあとに取り直したとき、3秒ごとの確認で同じ中身をもう一度取らないため。"""
+    c, _, _ = env
+    before = board(c)["rev"]
+    assert before == c.get("/api/rev").get_json()["rev"]
+    add_row(c, company="1班")
+    after = board(c)["rev"]
+    assert after == c.get("/api/rev").get_json()["rev"]
+    assert after != before
+
+
 def test_schedule_add_patch_and_contact(env):
     c, _, _ = env
     add_row(c, company="1班", leader="佐藤", work="組み立て作業", start_time="9:00", end_time="15:00")

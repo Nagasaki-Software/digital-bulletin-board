@@ -1,7 +1,7 @@
 import { api } from "./api.js";
 import { pickOption, inputText, confirmBox, alertBox } from "./picker.js";
 import { inputNumber } from "./picker.js";
-import { applyLocal } from "./optimistic.mjs";
+import { applyLocal, createFreshness } from "./optimistic.mjs";
 import { formatRange, formatRangeOrDash, orDash, contactText, visibleHolidayRows, worksFor } from "./timeutil.mjs";
 import { isUhd, shownNoticeRows } from "./timeutil.mjs";
 import { setPlaylist, setSeconds, pause as pauseAccident, resume as resumeAccident } from "./accident.js";
@@ -315,17 +315,26 @@ function render() {
 }
 
 // ---- 保存と更新 ----
-async function refresh() {
-  state = await api("GET", "/api/board");
+// 取り直した中身が、押したばかりの値より古くないかを見分ける（LAN 越しで、操作前の表示が一瞬戻らないように）
+const fresh = createFreshness();
+
+// ifFresh: 3秒ごとの確認と保存のあとの取り直し。届いた中身が押したばかりの値より古ければ出さない。出したら true
+// それ以外（行を足した直後など）は必ず出す。呼んだ側がすぐ中身を使うため
+async function refresh({ ifFresh = false } = {}) {
+  const ok = ifFresh ? fresh.request() : fresh.requestForced();
+  const next = await api("GET", "/api/board");
+  if (!ok()) return false;
+  state = next;
   lastToday = state.today;
+  if (state.rev) lastRev = state.rev;
   render();
+  return true;
 }
 
 // 押した値を先に画面へ出してから保存し、そのあと取り直す（回線が遅くても、押した手応えをすぐ返す）。
 // 保存に失敗したら、取り直しで元の内容に戻り、知らせが出る
-let saving = 0;
 async function save(method, url, body) {
-  saving++;
+  fresh.beginSave();
   try {
     if (applyLocal(state, method, url, body)) render();
     try {
@@ -333,12 +342,12 @@ async function save(method, url, body) {
     } catch (e) {
       showToast("保存できませんでした: " + e.message);
     }
-    try {
-      await refresh();
-    } catch (_) {}
   } finally {
-    saving--;
+    fresh.endSave();
   }
+  try {
+    await refresh({ ifFresh: true });
+  } catch (_) {}
 }
 
 async function removeRow(url) {
@@ -351,7 +360,7 @@ let openedVersion = null;
 
 // 使っている最中は開き直さない（入力・設定・文書・ホワイトボード・リンク先）。閉じたあとの確認で開き直す
 function busyForReload() {
-  return saving > 0 || !$("picker").hidden || !$("settings").hidden || !$("documents").hidden || isWhiteboardOpen() || isLinkOpen();
+  return fresh.saving() > 0 || !$("picker").hidden || !$("settings").hidden || !$("documents").hidden || isWhiteboardOpen() || isLinkOpen();
 }
 
 // rev（内容の版）と today（日付）のどちらかが変われば画面を取り直す。0時を過ぎたときも更新される
@@ -366,9 +375,9 @@ async function poll() {
       }
     }
     // 保存の途中は取り直さない（押したばかりの値が、保存前の古い内容で一瞬戻らないように。保存のあとで取り直す）
-    if (!saving && (r.rev !== lastRev || r.today !== lastToday)) {
-      await refresh();
-      lastRev = r.rev;
+    // 取り直しの通信中に押されたときも、届いた古い中身は出さない（refresh の ifFresh）
+    if (!fresh.saving() && (r.rev !== lastRev || r.today !== lastToday)) {
+      await refresh({ ifFresh: true }); // 出したときは、中身に付いた版を lastRev に覚える
     } else {
       setWarnings(state ? state.warnings : []);
     }

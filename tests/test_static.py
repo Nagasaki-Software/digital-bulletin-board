@@ -309,8 +309,14 @@ def test_buttons_change_on_screen_before_the_server_answers(tmp_path):
     save = save[:save.index("\n}\n")]
     # 押した値を先に画面へ出してから保存する。保存中は、3秒ごとの取り直しで古い内容に戻さない
     assert save.index("applyLocal(state, method, url, body)") < save.index("await api(method, url, body)")
-    assert "saving++" in save and "saving--" in save
-    assert "if (!saving && (r.rev !== lastRev" in js[js.index("async function poll("):]
+    assert "fresh.beginSave()" in save and "fresh.endSave()" in save
+    assert "await refresh({ ifFresh: true })" in save
+    poll = js[js.index("async function poll("):]
+    assert "if (!fresh.saving() && (r.rev !== lastRev" in poll
+    assert "await refresh({ ifFresh: true })" in poll
+    # 取り直しの通信中に押されたら、届いた古い中身は出さない（LAN 越しで、操作前の表示が一瞬戻らないように）
+    refresh = js[js.index("async function refresh("):]
+    assert "if (!ok()) return false;" in refresh[: refresh.index("\n}\n")]
 
 
 def test_accident_pdfs_are_reused_while_unchanged(tmp_path):

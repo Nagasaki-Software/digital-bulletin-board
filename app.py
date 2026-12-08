@@ -428,10 +428,9 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
     def index():
         return send_from_directory(app.static_folder, "board.html")
 
-    @app.get("/api/rev")
-    def api_rev():
+    def current_rev():
         r = rt()
-        rev = ":".join(
+        return ":".join(
             [
                 str(db.get_rev()),
                 masters.signature(),
@@ -440,8 +439,11 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
                 f"{r.gen}-{_dir_signature(config_path)}",
             ]
         )
+
+    @app.get("/api/rev")
+    def api_rev():
         # version: 開いたままの画面が、サーバーを新しい版に替えたことに気付いて開き直すため
-        return jsonify({"rev": rev, "today": today_func().isoformat(), "version": APP_VERSION})
+        return jsonify({"rev": current_rev(), "today": today_func().isoformat(), "version": APP_VERSION})
 
     @app.get("/api/health")
     def api_health():
@@ -521,6 +523,8 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
         cur = rt()
         cfg = cur.cfg
         d = prepare()
+        # その日の準備（行を用意すると版が進む）のあと、中身を読む前に版を取る（読んでいる間に変わったら、次の確認で取り直す）
+        rev = current_rev()
         today = today_func()
         m = masters.load_all()
         monday, sunday = mst.week_range(today, m["custom_holidays"])
@@ -548,6 +552,7 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
         names = acc.playlist(cur.accident_dir, m["genres"], set(checked))
         return jsonify(
             {
+                "rev": rev,
                 "today": d,
                 "date_label": mst.day_title(today),
                 "company_name": cfg["company_name"],

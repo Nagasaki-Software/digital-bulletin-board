@@ -36,3 +36,32 @@ export function applyLocal(state, method, url, body) {
   }
   return true;
 }
+
+// 取り直した中身を画面に出してよいかを見分ける。LAN 越しでは通信に時間がかかるので、押したあとに届いた
+// 「押す前に頼んだ中身」で、押したばかりの値が一瞬消えないようにする。
+// request() は取り直しを頼むときに呼び、返した関数は、中身が届いたときに「出してよいか」を答える。
+// 頼んだあとに保存が始まった・保存の途中のものが残っているときは出さない（保存のあとの取り直しで正しい中身になる）
+export function createFreshness() {
+  let ops = 0;
+  let saving = 0;
+  return {
+    beginSave() {
+      ops++;
+      saving++;
+    },
+    endSave() {
+      saving--;
+    },
+    saving: () => saving,
+    request() {
+      const at = ops;
+      const noneSaving = saving === 0; // 保存の途中に頼んだ中身は、その保存が入っていないことがある
+      return () => noneSaving && at === ops && saving === 0;
+    },
+    // 必ず出す取り直し（行を足した直後など、呼んだ側がすぐ中身を使うもの）。それより前に頼んだ取り直しは捨てる
+    requestForced() {
+      ops++;
+      return () => true;
+    },
+  };
+}
