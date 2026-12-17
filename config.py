@@ -52,6 +52,7 @@ MAX_SECONDS = 86400
 MAX_TEXT = 100
 MAX_LINKS = 2
 MAX_URL = 500
+LINK_PAGE_SUFFIXES = (".html", ".htm")
 MIN_STAY = 60
 MAX_STAY = 3600
 MIN_WB_IDLE = 30
@@ -143,6 +144,30 @@ def _url(v):
     if "@" in parts.netloc:  # ユーザー名:パスワード@ 付きのアドレスは使わない（パスワードが設定や画面に残るため）
         return _BAD
     return v if parts.hostname else _BAD
+
+
+def _link_page(v):
+    """リンクボタンで開く HTML ファイルの場所（サーバーPCから見た場所）。.html か .htm で終わり、
+    「..」と「.」で始まるフォルダ・ファイルを含まない。「:」はドライブ文字（D:）にだけ使える。"""
+    v = _path(v)
+    if v is _BAD or _has_control(v) or ":" in v[2:] or (":" in v[:2] and not re.match(r"[A-Za-z]:", v)):
+        return _BAD
+    parts = [p for p in re.split(r"[\\/]+", v) if p]
+    if not parts or any(p == ".." or p.startswith(".") for p in parts):
+        return _BAD
+    return v if parts[-1].lower().endswith(LINK_PAGE_SUFFIXES) else _BAD
+
+
+def is_link_page(url):
+    """リンクボタンのアドレスが、http(s) のアドレスではなく HTML ファイルの場所か。"""
+    return not re.match(r"https?://", url, re.IGNORECASE)
+
+
+def _link_target(v):
+    """リンクボタンのアドレス: http:// か https:// のアドレス、または HTML ファイルの場所。"""
+    if isinstance(v, str) and not is_link_page(v):
+        return _url(v)
+    return _link_page(v)
 
 
 def _choice(*allowed):
@@ -284,9 +309,10 @@ def _clean_links(raw, name, warnings):
     items = []
     for i, item in enumerate(raw, 1):
         label = _label(item.get("label")) if isinstance(item, dict) else _BAD
-        url = _url(item.get("url")) if isinstance(item, dict) else _BAD
+        url = _link_target(item.get("url")) if isinstance(item, dict) else _BAD
         if label is _BAD or url is _BAD:
-            warnings.append(f"{name} の links.items の{i}番目の label か url が正しくありません（この項目は使いません。url は http:// か https:// で始めます）")
+            warnings.append(f"{name} の links.items の{i}番目の label か url が正しくありません（この項目は使いません。"
+                            "url は http:// か https:// で始めるか、HTML ファイルの場所（.html・.htm）を書きます）")
         else:
             items.append({"label": label, "url": url})
     if len(items) > MAX_LINKS:
@@ -438,9 +464,11 @@ def _admin_links(raw):
             label = _text(label)
             if label is _BAD:
                 raise ValueError(f"リンクボタン {i} の名前を入力してください（{MAX_TEXT}文字以内。使わないときは名前もアドレスも空にします）")
-            if _url(url) is _BAD:
-                raise ValueError(f"リンクボタン {i} のアドレスを http:// か https:// で始まる正しい形で入力してください（空白・ユーザー名:パスワード@ なし・{MAX_URL}文字以内。使わないときは名前もアドレスも空にします）")
-            items.append({"label": label, "url": url})
+            target = _link_target(url)
+            if target is _BAD:
+                raise ValueError(f"リンクボタン {i} のアドレスを、http:// か https:// で始まる正しい形（空白・ユーザー名:パスワード@ なし・{MAX_URL}文字以内）"
+                                 f"か、HTML ファイルの場所（.html・.htm。「..」なし・{MAX_PATH}文字以内）で入力してください（使わないときは名前もアドレスも空にします）")
+            items.append({"label": label, "url": target})
         links["items"] = items
     if "max_stay_seconds" in raw:
         stay = _stay(raw["max_stay_seconds"])

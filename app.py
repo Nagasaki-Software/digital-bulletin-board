@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from urllib.parse import quote, urlsplit
 
 from flask import Flask, jsonify, request, send_from_directory
-from werkzeug.exceptions import HTTPException, InternalServerError
+from werkzeug.exceptions import HTTPException, InternalServerError, NotFound
 
 import accident as acc
 import masters as mst
@@ -26,9 +26,9 @@ import telop
 import whiteboard as wb
 from stamp_api import register_stamp_routes
 from board_db import EQUIPMENT_FIELDS, HOLIDAY_FIELDS, SCHEDULE_FIELDS, BoardDB
-from config import DEFAULTS, clean_admin_settings, load_config, save_admin_settings
+from config import DEFAULTS, clean_admin_settings, is_link_page, load_config, save_admin_settings
 
-APP_VERSION = "0.11.1"  # 画面と /api/health に出す。版数の出どころはここだけ
+APP_VERSION = "0.12.0"  # 画面と /api/health に出す。版数の出どころはここだけ
 APP_ID = "digital-bulletin-board"  # /api/health に出す。起動.bat が、隣のポートの別アプリと見分けるのに使う
 PORT_FILE = "server_port.txt"  # 実際に使っているポート番号。起動.bat が読む
 ADMIN_KEY_FILE = "admin_key.txt"
@@ -227,6 +227,29 @@ def _resolve(base, p):
     return p if p.is_absolute() else base / p
 
 
+# リンクボタンで開く HTML のフォルダから配るファイルの種類（表示に使うものだけ。プログラム・データ・Git の記録などは配らない）。
+# 種類は Windows の設定に頼らず、ここで決める（.js が text/plain と見なされると、nosniff で読み込まれなくなるため）
+LINK_PAGE_TYPES = {
+    ".html": "text/html", ".htm": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript",
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".svg": "image/svg+xml",
+    ".webp": "image/webp", ".bmp": "image/bmp", ".ico": "image/x-icon",
+    ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf",
+}
+# 配る HTML を掲示板から切り離す（allow-same-origin なし = 掲示板とは別のページ扱い。中の動きは使えるが、掲示板の入力・設定には触れない）
+LINK_PAGE_SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-modals"
+LINK_PAGE_MISSING = ('<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>ページが見つかりません</title></head>'
+                     '<body style="font-family:Meiryo,sans-serif;padding:2em"><p>ページが見つかりません。'
+                     'リンクボタンに書いた HTML ファイルの場所と、そのフォルダをサーバーPCから開けるかを確かめてください。</p></body></html>')
+
+
+def _link_page_parts(base, url):
+    """リンクボタンのアドレスが HTML ファイルの場所なら（フォルダ, ファイル名）。http(s) のアドレスなら None。"""
+    if not is_link_page(url):
+        return None
+    p = _resolve(base, url)
+    return p.parent, p.name
+
+
 def _file_version(folder, name):
     try:
         st = (Path(folder) / name).stat()
@@ -283,6 +306,7 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
             holidays_label=None if cfg["custom_holidays_file"] == DEFAULTS["custom_holidays_file"] else cfg["custom_holidays_file"],
             stamp_users_file=_resolve(base, cfg["stamp_users_file"]),
             stamp_backup_dir=_resolve(base, cfg["stamp_backup_folder"]),
+            link_pages=[_link_page_parts(base, i["url"]) for i in cfg["links"]["items"]],
         )
 
     def ensure_folders(r):
@@ -579,7 +603,7 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
                 "accident": [{"name": n, "url": "/api/accident/file/" + quote(n) + "?v=" + _file_version(cur.accident_dir, n)} for n in names],
                 "masters": {k: m[k] for k in ("companies", "leaders", "works", "constructions", "genres", "times", "construction_works", "equipment")},
                 "doc_buttons": [{"index": i, "label": b["label"]} for i, b in enumerate(cur.doc_buttons)],
-                "links": {"items": [dict(i) for i in cfg["links"]["items"]], "max_stay_seconds": cfg["links"]["max_stay_seconds"]},
+                "links": {"items": board_links(cur), "max_stay_seconds": cfg["links"]["max_stay_seconds"]},
                 "warnings": cur.warnings + m["warnings"],
             }
         )
@@ -758,6 +782,43 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
             return bad("登録されていないジャンルです")
         db.set_genre(d, name, bool(body.get("checked")))
         return jsonify({"ok": True})
+
+    # ---- リンクボタンの HTML ----
+    def board_links(cur):
+        """画面に渡すリンク。HTML ファイルの場所は、このサーバーが配るアドレス（/links/番号/ファイル名）にして page を付ける。"""
+        out = []
+        for i, (item, page) in enumerate(zip(cur.cfg["links"]["items"], cur.link_pages)):
+            if page is None:
+                out.append(dict(item))
+            else:
+                out.append({"label": item["label"], "url": f"/links/{i}/" + quote(page[1]), "page": True})
+        return out
+
+    def link_page_response(resp, kind=None):
+        if kind:
+            resp.headers["Content-Type"] = kind  # charset を付けない（Excel で保存した Shift-JIS の HTML は、中の meta の文字コードで読む）
+        resp.headers["Content-Security-Policy"] = LINK_PAGE_SANDBOX
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        return resp
+
+    def link_page_missing():
+        return link_page_response(app.response_class(LINK_PAGE_MISSING, status=404, mimetype="text/html"))
+
+    # HTML のフォルダ（とその下のフォルダ）から、表示に使う種類のファイルだけを配る。
+    # 「.」で始まるフォルダ・ファイル（.git など）、「:」「\」を含む名前、フォルダの外は配らない
+    @app.get("/links/<int:idx>/<path:name>")
+    def link_page_file(idx, name):
+        pages = rt().link_pages
+        page = pages[idx] if 0 <= idx < len(pages) else None
+        parts = name.split("/")
+        kind = LINK_PAGE_TYPES.get(Path(name).suffix.lower())
+        if page is None or kind is None or any(not p or p.startswith(".") or ":" in p or "\\" in p for p in parts):
+            return link_page_missing()
+        try:
+            resp = send_from_directory(page[0], name)
+        except (NotFound, OSError, ValueError):
+            return link_page_missing()
+        return link_page_response(resp, kind)
 
     # ---- ファイル配信 ----
     def send_listed_pdf(folder, name):

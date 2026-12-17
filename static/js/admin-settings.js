@@ -1,6 +1,6 @@
 import { api, isAsciiKey } from "./api.js";
 import { normalizeHHMM, secondsValue } from "./timeutil.mjs";
-import { isSafeUrl, hasControlChar, MAX_LABEL, MAX_URL, MIN_STAY, MAX_STAY, DEFAULT_STAY } from "./links.js";
+import { isSafeUrl, isLinkPagePath, hasControlChar, MAX_LABEL, MAX_URL, MAX_PATH, MIN_STAY, MAX_STAY, DEFAULT_STAY } from "./links.js";
 
 const LINK_ROWS = 2; // リンクボタンの最大数
 const ROWS = 5; // 文書ボタンの最大数。入力欄は常に5行出し、ボタン数を超える行は使えない（灰色）状態にする
@@ -171,8 +171,12 @@ function collect() {
     if (!label) return { error: `リンクボタン ${i + 1} の名前を入力してください（使わないときは名前もアドレスも空にします）`, focus: $(`link-label-${i}`) };
     if (label.length > MAX_LABEL) return { error: `リンクボタン ${i + 1} の名前は ${MAX_LABEL} 文字以内で入力してください`, focus: $(`link-label-${i}`) };
     if (hasControlChar(label)) return { error: `リンクボタン ${i + 1} の名前に使えない文字（改行・タブなど）が含まれています`, focus: $(`link-label-${i}`) };
-    if (!isSafeUrl(url)) {
-      return { error: `リンクボタン ${i + 1} のアドレスを http:// か https:// で始まる正しい形で入力してください（空白・ユーザー名:パスワード@ なし・${MAX_URL}文字以内）`, focus: $(`link-url-${i}`) };
+    if (!isSafeUrl(url) && !isLinkPagePath(url)) {
+      return {
+        error: `リンクボタン ${i + 1} のアドレスを、http:// か https:// で始まる正しい形（空白・ユーザー名:パスワード@ なし・${MAX_URL}文字以内）` +
+          `か、HTML ファイルの場所（.html・.htm。「..」なし・${MAX_PATH}文字以内）で入力してください`,
+        focus: $(`link-url-${i}`),
+      };
     }
     linkItems.push({ label, url });
   }

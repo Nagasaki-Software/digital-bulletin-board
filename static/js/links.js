@@ -3,6 +3,9 @@
 export const MAX_LINKS = 2;
 export const MAX_LABEL = 100;
 export const MAX_URL = 500;
+export const MAX_PATH = 260;
+// サーバーPCの HTML を開く枠の権限。allow-same-origin なし = 掲示板とは別のページ扱い（サーバー側 app.py の LINK_PAGE_SANDBOX と同じ）
+export const PAGE_SANDBOX = "allow-scripts allow-forms allow-popups allow-modals"; // HTML ファイルの場所（サーバー側 config.py の MAX_PATH と同じ）
 export const MIN_STAY = 60;
 export const MAX_STAY = 3600;
 export const DEFAULT_STAY = 300;
@@ -25,13 +28,37 @@ export function isSafeUrl(u) {
   }
 }
 
+// リンクボタンに書ける HTML ファイルの場所（サーバーPCから見た場所）。.html か .htm で終わり、
+// 「..」と「.」で始まるフォルダ・ファイルを含まない。「:」はドライブ文字（D:）にだけ使える（サーバー側 config.py の _link_page と同じ決まり）
+export function isLinkPagePath(p) {
+  if (typeof p !== "string") return false;
+  const v = p.trim();
+  if (!v || v.length > MAX_PATH || /^https?:\/\//i.test(v) || hasControlChar(v)) return false;
+  if (v.slice(2).includes(":") || (v.slice(0, 2).includes(":") && !/^[A-Za-z]:/.test(v))) return false;
+  const parts = v.split(/[\\/]+/).filter(Boolean);
+  if (!parts.length || parts.some(x => x === ".." || x.startsWith("."))) return false;
+  return /\.html?$/i.test(parts[parts.length - 1]);
+}
+
+// サーバーが HTML のリンクに付けるアドレス（/links/番号/ファイル名）だけ
+export function isPageUrl(u) {
+  return typeof u === "string" && /^\/links\/\d\/[^\s\p{C}]+$/u.test(u) && !u.split("/").some(x => x === ".." || x === ".");
+}
+
+// 開いてよいリンクか（http(s) のアドレス、または page の印が付いたサーバーの HTML）
+function canOpen(item) {
+  return isSafeUrl(item.url) || (item.page === true && isPageUrl(item.url));
+}
+
 // サーバーから届いた items から、使えるものだけを最大2つ取り出す
 export function buildLinkList(items) {
   if (!Array.isArray(items)) return [];
   const out = [];
   for (const it of items) {
     const label = it && typeof it.label === "string" ? it.label.trim() : "";
-    if (label && label.length <= MAX_LABEL && !hasControlChar(label) && isSafeUrl(it.url)) out.push({ label, url: it.url });
+    if (!label || label.length > MAX_LABEL || hasControlChar(label)) continue;
+    if (isSafeUrl(it.url)) out.push({ label, url: it.url });
+    else if (it.page === true && isPageUrl(it.url)) out.push({ label, url: it.url, page: true });
   }
   return out.slice(0, MAX_LINKS);
 }
@@ -79,6 +106,7 @@ const LINK_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>';
 let stay = DEFAULT_STAY;
 let isOpen = false;
+let webSandbox = null; // http(s) のリンク用の枠の権限（board.html に書いたもの）
 let hooks = { onOpen() {}, onClose() {} };
 const timer = createStayTimer({
   onWarn: () => {
@@ -117,12 +145,15 @@ export function renderLinkButtons(links) {
 }
 
 function openLink(item) {
-  if (isOpen || !isSafeUrl(item.url)) return;
+  if (isOpen || !canOpen(item)) return;
   isOpen = true;
   hooks.onOpen();
   $("link-title").textContent = item.label;
   $("link-newtab").setAttribute("href", item.url);
-  $("link-frame").setAttribute("src", item.url);
+  const frame = $("link-frame");
+  if (webSandbox === null) webSandbox = frame.getAttribute("sandbox");
+  frame.setAttribute("sandbox", item.page ? PAGE_SANDBOX : webSandbox);
+  frame.setAttribute("src", item.url);
   $("link-warn").hidden = true;
   $("link-view").hidden = false;
   timer.start(stay);

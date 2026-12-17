@@ -201,3 +201,34 @@ test("a stay not longer than the warning time warns at once", () => {
 test("isLinkOpen is false until a link is opened", () => {
   assert.equal(isLinkOpen(), false);
 });
+
+// ---- リンクボタンで、サーバーPCに置いた HTML を開く ----
+import { isLinkPagePath, isPageUrl } from "../../static/js/links.js";
+
+test("isLinkPagePath accepts HTML file locations (shared table with config.py)", () => {
+  for (const p of URL_CASES.page_ok) assert.equal(isLinkPagePath(p), true, p);
+});
+
+test("isLinkPagePath rejects other files, .. , dot folders, other colons and other schemes (shared table)", () => {
+  for (const p of URL_CASES.page_ng) assert.equal(isLinkPagePath(p), false, JSON.stringify(p));
+  for (const p of [null, 5, "", "http://x/index.html"]) assert.equal(isLinkPagePath(p), false, String(p));
+});
+
+test("isPageUrl accepts only the addresses this server gives for HTML links", () => {
+  for (const u of ["/links/0/index.html", "/links/1/%E3%82%B5.html", "/links/1/sub/page.htm"]) assert.equal(isPageUrl(u), true, u);
+  for (const u of ["/links/x/index.html", "/links/0/", "/api/board", "//evil/links/0/a.html", "http://a/links/0/a.html",
+    "/links/0/../a.html", "/links/0/a b.html", "/links/0/a\n.html", "javascript:alert(1)", null]) assert.equal(isPageUrl(u), false, String(u));
+});
+
+test("buildLinkList keeps HTML links marked page with their served address, and nothing else marked page", () => {
+  const got = buildLinkList([
+    { label: "サイネージ", url: "/links/0/index.html", page: true },
+    { label: "偽物", url: "/api/board", page: true },
+    { label: "印なし", url: "/links/0/index.html" },
+    { label: "点検", url: "http://localhost:5000/", page: true },
+  ]);
+  assert.deepEqual(got, [
+    { label: "サイネージ", url: "/links/0/index.html", page: true },
+    { label: "点検", url: "http://localhost:5000/" },
+  ]);
+});

@@ -19,5 +19,32 @@
     "http://host%40x@evil/",
     "HTTP://USER:PW@EXAMPLE.COM/",
     "http://user:pass@[::1]:5000/"
+  ],
+  "page_note": "リンクボタンのアドレスの欄に書ける HTML ファイルの場所（サーバーPCから見た場所。.html か .htm で終わる。「..」「.」で始まるフォルダ・2文字目以外の「:」は使えない）",
+  "page_ok": [
+    "D:/サイネージ/signage_live.html",
+    "//server/share/サイネージ/index.HTM",
+    "pages/index.html",
+    "C:\\サイネージ\\index.html",
+    "サイネージ.htm",
+    "D:/a.b/c/index.html"
+  ],
+  "page_ng": [
+    "D:/サイネージ/signage.py",
+    "D:/サイネージ/",
+    "../pages/index.html",
+    "pages/../index.html",
+    "D:\\a\\..\\index.html",
+    "D:/.git/index.html",
+    "D:/a/.html",
+    "file:///C:/index.html",
+    "ftp://host/index.html",
+    "javascript:x.html",
+    "D:/a:b/index.html",
+    "D:/a/index.html:stream",
+    "D:/a\nb/index.html",
+    "D:/a\u0000b/index.html",
+    "D:/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/index.html",
+    ".html"
   ]
 }

@@ -4,6 +4,7 @@
 標準ライブラリだけで動く（初回セットアップの前でも使えるように）。
 """
 import json
+import re
 import shutil
 import sys
 import urllib.request
@@ -55,6 +56,16 @@ def config_paths(old):
     docs = cfg.get("documents")
     if isinstance(docs, dict) and isinstance(docs.get("buttons"), list):
         out += [b.get("folder") for b in docs["buttons"] if isinstance(b, dict)]
+    links = cfg.get("links")
+    if isinstance(links, dict) and isinstance(links.get("items"), list):
+        # リンクボタンの HTML ファイルの場所は、そのフォルダを写す（アプリのフォルダの真下の HTML は、アプリごと写さないよう飛ばす）
+        for item in links["items"]:
+            url = item.get("url") if isinstance(item, dict) else None
+            # http(s) のアドレスでなければ HTML ファイルの場所（config.is_link_page と同じ決まり）
+            if isinstance(url, str) and url.strip() and not re.match(r"https?://", url.strip(), re.IGNORECASE):
+                folder = str(Path(url.strip()).parent)
+                if folder not in ("", "."):
+                    out.append(folder)
     return [p.strip() for p in out if isinstance(p, str) and p.strip()]
 
 
