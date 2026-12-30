@@ -1,11 +1,13 @@
 """日付印: 押印者の CSV、カードの受け渡し（かざした PC の IP ごと。メモリだけ）、印の日付の文字。"""
 import csv
+import logging
 import re
 import socket
 import threading
 import time
 from pathlib import Path
 
+log = logging.getLogger("digital_bulletin_board")
 CARD_TTL = 60  # かざしてから、画面が受け取るまで
 SESSION_TTL = 60  # 最後の操作から、押印をやめるまで
 _CARD = re.compile(r"[0-9A-F]{8,32}")
@@ -88,12 +90,15 @@ class Users:
         with self._lock:
             if key != self._key:
                 if key[1] is None:
-                    self._data, self.warnings = {}, [f"押印者の CSV が見つかりません: {path}"]
+                    # 警告はだれの画面にも出るので、場所は記録にだけ残す
+                    self._data, self.warnings = {}, ["押印者の CSV が見つかりません（設定の場所を確かめてください）"]
+                    log.warning("押印者の CSV が見つかりません: %s", path)
                 else:
                     try:
                         self._data, self.warnings = self._load(path)
                     except (OSError, UnicodeDecodeError, csv.Error) as e:
-                        self._data, self.warnings = {}, [f"押印者の CSV を読めません: {path}（{e}）"]
+                        self._data, self.warnings = {}, ["押印者の CSV を読めません（文字コードと、設定の場所を確かめてください）"]
+                        log.warning("押印者の CSV を読めません: %s（%s）", path, e)
                 self._key = key
             return self._data.get(card)
 

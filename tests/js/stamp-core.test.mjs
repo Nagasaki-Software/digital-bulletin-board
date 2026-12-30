@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { R_MM, BAND_MM, MASK_PX, STAMP_PT, chordHalf, layoutStamp, hitStamp, toBase64, isChangingId } from "../../static/js/stamp-core.mjs";
+import { R_MM, BAND_MM, MASK_PX, STAMP_PT, chordHalf, layoutStamp, hitStamp, isChangingId } from "../../static/js/stamp-core.mjs";
 
 const fits = row => row.size * row.w1 * row.squeeze <= 2 * (chordHalf(Math.abs(row.y) + row.size / 2) - 0.5) + 1e-6;
 
@@ -56,11 +56,6 @@ test("当たり判定: 同じページで枠の中、重なりは後から押し
   assert.equal(hitStamp([a, b], 1, 10, 10), a);
   assert.equal(hitStamp([a, b], 2, 10, 10), null);
   assert.equal(hitStamp([a, b], 1, 95, 95), null);
-});
-
-test("Base64 は Node の Buffer と同じ（大きいものも）", () => {
-  const bytes = new Uint8Array(100000).map((_, i) => (i * 7) % 256);
-  assert.equal(toBase64(bytes), Buffer.from(bytes).toString("base64"));
 });
 
 test("かざすたびに変わる番号（08 で始まる8桁。スマートフォンなど）を見分ける", () => {

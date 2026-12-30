@@ -1,7 +1,7 @@
 // 日付印: カードをかざした人が、文書の PDF に日付印を押す・自分の印を消す（書き込みはサーバー）
 import { api } from "./api.js";
 import { stampView, canvasTarget, reloadForStamp } from "./documents.js";
-import { MASK_PX, STAMP_MM, STAMP_PT, R_MM, BAND_MM, LINE_MM, chordHalf, layoutStamp, hitStamp, toBase64, isChangingId } from "./stamp-core.mjs";
+import { MASK_PX, STAMP_MM, STAMP_PT, R_MM, BAND_MM, LINE_MM, chordHalf, layoutStamp, hitStamp, isChangingId } from "./stamp-core.mjs";
 
 const $ = id => document.getElementById(id);
 const POLL_MS = 1500;
@@ -148,16 +148,16 @@ async function poll() {
   }
 }
 
-// 印の絵を描く（見本は赤、サーバーへ送る濃さは黒で描いて透明度だけを使う）
-function stampCanvas(color) {
+// 見本の印を描く（PDF に入る印は、サーバーが同じ寸法で描く。stamp_draw.py）
+function stampCanvas() {
   const c = document.createElement("canvas");
   c.width = MASK_PX;
   c.height = MASK_PX;
   const ctx = c.getContext("2d");
   const px = MASK_PX / STAMP_MM;
   const mid = MASK_PX / 2;
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
+  ctx.strokeStyle = RED;
+  ctx.fillStyle = RED;
   ctx.lineWidth = LINE_MM * px;
   ctx.beginPath();
   ctx.arc(mid, mid, R_MM * px, 0, Math.PI * 2);
@@ -188,17 +188,6 @@ function stampCanvas(color) {
   return c;
 }
 
-async function maskBase64() {
-  const c = stampCanvas("#000000");
-  const d = c.getContext("2d").getImageData(0, 0, MASK_PX, MASK_PX).data;
-  c.width = 0;
-  c.height = 0;
-  const alpha = new Uint8Array(MASK_PX * MASK_PX);
-  for (let i = 0; i < alpha.length; i++) alpha[i] = d[i * 4 + 3];
-  const stream = new Blob([alpha]).stream().pipeThrough(new CompressionStream("deflate"));
-  return toBase64(new Uint8Array(await new Response(stream).arrayBuffer()));
-}
-
 function place(el, canvas, left, top, w, h) {
   el.style.left = canvas.offsetLeft + left + "px";
   el.style.top = canvas.offsetTop + top + "px";
@@ -225,7 +214,7 @@ async function onTap(e) {
     if (!t.version) return setMsg("この文書の版を確かめられませんでした。一覧に戻って開き直してください", true);
     pending = { file: t.file, page: t.page, x, y, version: t.version };
     const size = STAMP_PT * t.vp.scale;
-    const img = stampCanvas(RED);
+    const img = stampCanvas();
     img.className = "stamp-preview" + (canvas.closest("#doc-grid") ? " in-grid" : "");
     place(img, canvas, cx - size / 2, cy - size / 2, size, size);
     mode = "confirm-stamp";
@@ -265,9 +254,8 @@ async function confirm() {
     if (erasing) {
       await api("POST", "/api/stamps/delete", { doc: v.docIndex, file: p.file, nm: p.nm }, 30000);
     } else {
-      const mask = await maskBase64();
       // 版は、いま見ている絵を読み込む前に聞いたもの。その後に差し替えられていれば、サーバーが断る
-      await api("POST", "/api/stamps", { doc: v.docIndex, file: p.file, version: p.version, page: p.page, x: p.x, y: p.y, mask }, 30000);
+      await api("POST", "/api/stamps", { doc: v.docIndex, file: p.file, version: p.version, page: p.page, x: p.x, y: p.y }, 30000);
     }
     pending = null;
     clearMarks();

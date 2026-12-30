@@ -5,6 +5,7 @@ from datetime import date
 from pypdf import PdfReader
 
 import stamp
+import stamp_draw
 import stamp_pdf as sp
 from app import create_app
 from test_stamp_pdf import make_pdf
@@ -13,7 +14,6 @@ CARD = "0123456789ABCDEF"
 OTHER = "1111111122222222"
 LAN_A = {"REMOTE_ADDR": "192.168.1.20"}
 LAN_B = {"REMOTE_ADDR": "192.168.1.30"}
-MASK = base64.b64encode(zlib.compress(bytes([255]) * (sp.MASK_PX * sp.MASK_PX))).decode()
 
 
 def setup(tmp_path):
@@ -37,7 +37,7 @@ def info(c, env=LAN_A):
 
 
 def press(c, env=LAN_A, **kw):
-    body = {"doc": 0, "file": "回覧.pdf", "version": info(c, env)["version"], "page": 1, "x": 300.0, "y": 400.0, "mask": MASK}
+    body = {"doc": 0, "file": "回覧.pdf", "version": info(c, env)["version"], "page": 1, "x": 300.0, "y": 400.0}
     body.update(kw)
     return c.post("/api/stamps", json=body, environ_base=env)
 
@@ -84,6 +84,16 @@ def test_unknown_card_and_bad_number(tmp_path):
     assert r.status_code == 401 and "登録されていない" in r.get_json()["error"]
 
 
+def test_picture_is_drawn_by_the_server_and_a_sent_picture_is_ignored(tmp_path):
+    c, pdf = setup(tmp_path)
+    sign_in(c)
+    fake = base64.b64encode(zlib.compress(bytes([255]) * (sp.MASK_PX * sp.MASK_PX))).decode()
+    assert press(c, mask=fake, name="佐々木", title="社長", date="'20.01.01").status_code == 200
+    (a,) = PdfReader(pdf).pages[0]["/Annots"]
+    img = a.get_object()["/AP"]["/N"]["/Resources"]["/XObject"]["/Im0"]
+    assert img["/SMask"].get_object().get_data() == stamp_draw.draw_mask("青木", "'26.12.20", "製造部第一製造課主任")
+
+
 def test_stamp_needs_a_card(tmp_path):
     c, pdf = setup(tmp_path)
     before = pdf.read_bytes()
@@ -125,8 +135,6 @@ def test_unknown_document_and_bad_input(tmp_path):
     for name in ("none.pdf", "../config.json", "sub/x.pdf"):
         assert press(c, file=name).status_code == 404, name
     assert press(c, doc=9).status_code == 404
-    assert press(c, mask="@@@").status_code == 400
-    assert press(c, mask=base64.b64encode(b"x").decode()).status_code == 400
     assert press(c, page="1").status_code == 400
     assert press(c, x=float("nan")).status_code == 400
     assert press(c, page=3).status_code == 400

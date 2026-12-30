@@ -274,16 +274,20 @@ def test_cp932_key_file_is_regenerated_with_a_warning_and_the_log_has_no_key(tmp
 def test_loopback_with_a_foreign_host_header_needs_the_key(tmp_path):
     c = make_app(tmp_path, {"company_name": "元の会社"}).test_client()
     before = cfg_bytes(tmp_path)
-    for host in ("evil.example", "evil.example:5100", "localhost.evil.example", "192.168.1.5:5100", "127.0.0.1.evil.example", "", "[::1"):
+    for host in ("board-pc", "board-pc:5100", "192.168.1.5:5100"):
         r = c.post("/api/admin-settings", json=GOOD, headers={"Host": host}, environ_overrides={"REMOTE_ADDR": "127.0.0.1"})
         assert r.status_code == 403, host
         assert r.get_json() == {"error": NO_KEY}
+    # 知らない名前は、キーを見る前に断る（test_request_guard.py）
+    for host in ("evil.example", "evil.example:5100", "localhost.evil.example", "127.0.0.1.evil.example", "", "[::1"):
+        r = c.post("/api/admin-settings", json=GOOD, headers={"Host": host}, environ_overrides={"REMOTE_ADDR": "127.0.0.1"})
+        assert r.status_code == 403, host
     assert cfg_bytes(tmp_path) == before and no_backups(tmp_path)
 
 
 def test_loopback_with_a_foreign_host_and_the_right_key_is_accepted(tmp_path):
     c = make_app(tmp_path).test_client()
-    r = c.post("/api/admin-settings", json=GOOD, headers={"Host": "evil.example", "X-Admin-Key": key_of(tmp_path)},
+    r = c.post("/api/admin-settings", json=GOOD, headers={"Host": "board-pc:5100", "X-Admin-Key": key_of(tmp_path)},
                environ_overrides={"REMOTE_ADDR": "127.0.0.1"})
     assert r.status_code == 200
 

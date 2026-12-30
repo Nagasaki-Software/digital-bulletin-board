@@ -8,7 +8,6 @@ import re
 import secrets
 import threading
 import time
-import zlib
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -44,19 +43,6 @@ def file_version(path):
 def appearance_matrix(rotate):
     """回転したページでも印が正立して見えるよう、見た目を逆向きに回す行列。回転なしは None。"""
     return _MATRIX.get(int(rotate or 0) % 360)
-
-
-def decode_mask(raw):
-    d = zlib.decompressobj()
-    try:
-        data = d.decompress(raw, MASK_PX * MASK_PX + 1)
-    except zlib.error:
-        raise StampError("印の絵が壊れています", 400) from None
-    if len(data) != MASK_PX * MASK_PX or d.unconsumed_tail or not d.eof:
-        raise StampError("印の絵の大きさが違います", 400)
-    if not any(data):
-        raise StampError("印の絵が空です", 400)
-    return data
 
 
 def _key(path):

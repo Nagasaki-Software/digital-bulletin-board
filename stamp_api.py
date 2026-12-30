@@ -1,6 +1,4 @@
 """日付印の API（カードの受け取り・押す・消す）。app.create_app から register_stamp_routes() で登録する。"""
-import base64
-import binascii
 import logging
 import math
 from datetime import datetime
@@ -9,10 +7,10 @@ from flask import jsonify, request
 
 import accident as acc
 import stamp
+import stamp_draw
 import stamp_pdf as sp
 
 log = logging.getLogger("digital_bulletin_board")
-MAX_MASK_B64 = 2 * 1024 * 1024
 _UNSAFE = str.maketrans({c: "_" for c in '\\/:*?"<>|'})
 
 
@@ -124,18 +122,14 @@ def register_stamp_routes(app, *, rt, db, bad, json_body, today_func, doc_target
         if t is None:
             return bad("文書が見つかりません", 404)
         path, label, name = t
-        page, x, y, version, mask = (body.get(k) for k in ("page", "x", "y", "version", "mask"))
+        page, x, y, version = (body.get(k) for k in ("page", "x", "y", "version"))
         if not (isinstance(page, int) and not isinstance(page, bool)) or not (_number(x) and _number(y)) or not isinstance(version, str):
             return bad("押す場所が正しくありません")
-        if not isinstance(mask, str) or len(mask) > MAX_MASK_B64:
-            return bad("印の絵が正しくありません")
+        date_str = stamp.date_text(today_func())
         try:
-            raw = base64.b64decode(mask, validate=True)
-        except (binascii.Error, ValueError):
-            return bad("印の絵が正しくありません")
-        try:
-            nm = sp.add_stamp(path, version=version, page=page, x=float(x), y=float(y), mask_raw=sp.decode_mask(raw),
-                              name=u["name"], title=u["title"], date_str=stamp.date_text(today_func()), backup_dir=backup_dir(label))
+            # 印の絵はここで描く（画面から絵が届いても使わない）
+            nm = sp.add_stamp(path, version=version, page=page, x=float(x), y=float(y), mask_raw=stamp_draw.draw_mask(u["name"], date_str, u["title"]),
+                              name=u["name"], title=u["title"], date_str=date_str, backup_dir=backup_dir(label))
         except sp.StampError as e:
             log.warning("日付印を押せませんでした: %s / %s %sページ（%s）: %s", label, name, page, u["name"], e, exc_info=e.__cause__)
             return bad(str(e), e.code)

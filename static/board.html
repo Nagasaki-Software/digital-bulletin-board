@@ -237,7 +237,10 @@
         <div id="admin-key-row" class="field-line" hidden>
           <label for="admin-key">管理者キー</label>
           <input id="admin-key" class="f-folder" type="password" autocomplete="off" placeholder="別のPCから設定を変えるときだけ入力">
+          <button id="admin-unlock" class="opt" type="button">場所を読み込む</button>
         </div>
+        <p id="admin-lock-hint" class="hint" hidden>フォルダやファイルの場所は、管理者キーを入れて［場所を読み込む］を押すと表示されます。保存は、そのあとでできます</p>
+        <div id="admin-key-msg" class="status-line error" role="alert" hidden></div>
         <div class="field-line">
           <label for="company-input">会社名（右上に表示）</label>
           <input id="company-input" type="text" maxlength="100" placeholder="例: ○○工業(株)">

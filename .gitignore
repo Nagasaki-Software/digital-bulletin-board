@@ -1,6 +1,7 @@
 .venv/
 .browser/
-.claude/
+.claude/*
+!.claude/skills/
 __pycache__/
 .pytest_cache/
 config.json
@@ -13,6 +14,8 @@ data/stamp_users.csv
 data/stamp_backups/
 accident_cases/
 documents/
+/whiteboard/
+/whiteboard_pdfs/
 logs/
 backups/
 server_port.txt

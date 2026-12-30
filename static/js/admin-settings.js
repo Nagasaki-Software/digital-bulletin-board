@@ -22,6 +22,12 @@ const WB_MAX_IDLE = 3600;
 const isRemote = !["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
 const KEY_STORE = "admin-key";
 
+// 場所の入力欄。管理者キーを入れるまでは、サーバーが場所を返さないので、灰色にして保存もできなくする
+const PLACE_IDS = ["telop-folder", "holidays-file", "wb-save-folder", "wb-pdf-folder", "accident-folder", "companies-folder", "constructions-folder",
+  "stamp-users-file", "stamp-backup-folder", "link-url-0", "link-url-1", ...Array.from({ length: ROWS }, (_, i) => `doc-folder-${i}`)];
+const NEED_UNLOCK = "管理者キーを入れて［場所を読み込む］を押してください";
+let locked = false;
+
 // このタブの間だけ覚える（sessionStorage が使えない環境では、毎回入力になるだけ）
 function rememberedKey() {
   try {
@@ -40,6 +46,67 @@ function rememberKey(key) {
 // 管理者キーの欄。別のPCで開いているときは最初から出す。localhost でも、キーを求められた（403）あとは出す
 function showKeyRow() {
   $("admin-key-row").hidden = false;
+}
+
+// キー欄のすぐ下の知らせ（フォームの下の知らせは、キー欄を見ているときには見えない）
+function setKeyMsg(text) {
+  $("admin-key-msg").textContent = text ? "⚠ " + text : "";
+  $("admin-key-msg").hidden = !text;
+  if (text) $("admin-key").focus();
+}
+
+function setLocked(on) {
+  locked = on;
+  setKeyMsg("");
+  $("admin-unlock").hidden = !on;
+  $("admin-lock-hint").hidden = !on;
+  for (const id of PLACE_IDS) {
+    const el = $(id);
+    el.dataset.placeholder ??= el.placeholder;
+    el.placeholder = on ? "管理者キーを入れると表示" : el.dataset.placeholder;
+    el.disabled = on;
+    if (on) el.value = "";
+  }
+  applyCount();
+}
+
+function typedKey() {
+  return $("admin-key-row").hidden ? "" : $("admin-key").value.trim();
+}
+
+function fetchSettings(key) {
+  return api("GET", "/api/admin-settings", undefined, undefined, key ? { "X-Admin-Key": key } : {});
+}
+
+function fillPlaces(s) {
+  for (let i = 0; i < ROWS; i++) field("folder", i).value = s.documents.buttons[i] ? s.documents.buttons[i].folder : "";
+  $("telop-folder").value = s.telop.folder || "";
+  $("holidays-file").value = s.custom_holidays_file || "";
+  $("wb-save-folder").value = s.whiteboard_save_folder || "";
+  $("wb-pdf-folder").value = s.whiteboard_pdf_folder || "";
+  $("accident-folder").value = s.accident_folder || "";
+  $("companies-folder").value = s.companies_folder || "";
+  $("constructions-folder").value = s.constructions_folder || "";
+  $("stamp-users-file").value = s.stamp_users_file || "";
+  $("stamp-backup-folder").value = s.stamp_backup_folder || "";
+  for (let i = 0; i < LINK_ROWS; i++) $(`link-url-${i}`).value = s.links.items[i] ? s.links.items[i].url : "";
+}
+
+// キーを確かめて、場所の欄だけを埋める（ほかの欄に入力した内容は消さない）
+async function unlock() {
+  const key = typedKey();
+  if (!key) return setKeyMsg(NEED_UNLOCK);
+  if (!isAsciiKey(key)) return setKeyMsg("管理者キーは半角英数字です");
+  setKeyMsg("");
+  try {
+    const s = await fetchSettings(key);
+    rememberKey(key);
+    setLocked(false);
+    fillPlaces(s);
+    setStatus("");
+  } catch (e) {
+    setKeyMsg(e.status === 403 ? e.message : "場所を読み込めませんでした: " + e.message);
+  }
 }
 
 // 保存の失敗などを、フォームの下に赤字（⚠）で出す。空文字で消す。error=false は進行中などの通常表示
@@ -68,7 +135,7 @@ function applyCount() {
   for (let i = 0; i < ROWS; i++) {
     const off = i >= n;
     field("label", i).disabled = off;
-    field("folder", i).disabled = off;
+    field("folder", i).disabled = off || locked;
     field("label", i).parentElement.classList.toggle("off", off);
   }
 }
@@ -90,15 +157,22 @@ async function load() {
   if (isRemote) showKeyRow();
   $("admin-key").value = rememberedKey(); // 設定を開くたびに、このタブで覚えているキーを入れ直す
   try {
-    const s = await api("GET", "/api/admin-settings");
-    const buttons = s.documents.buttons;
-    $("doc-count").value = String(buttons.length);
-    for (let i = 0; i < ROWS; i++) {
-      field("label", i).value = buttons[i] ? buttons[i].label : "";
-      field("folder", i).value = buttons[i] ? buttons[i].folder : "";
+    const key = isAsciiKey(rememberedKey()) ? rememberedKey() : "";
+    let s;
+    try {
+      s = await fetchSettings(key);
+    } catch (e) {
+      if (!key || e.status !== 403) throw e;
+      $("admin-key").value = ""; // 覚えていたキーが使えなくなった（作り直されたなど）
+      s = await fetchSettings("");
     }
+    if (s.locked) showKeyRow();
+    setLocked(!!s.locked);
+    const labels = s.locked ? s.document_labels : s.documents.buttons.map(b => b.label);
+    $("doc-count").value = String(labels.length);
+    for (let i = 0; i < ROWS; i++) field("label", i).value = labels[i] ?? "";
+    if (!s.locked) fillPlaces(s);
     $("telop-speed").value = String(s.telop.speed);
-    $("telop-folder").value = s.telop.folder || "";
     $("company-input").value = s.company_name || "";
     $("manager-title-input").value = s.manager_title || "";
     $("manager-name-input").value = s.manager_name || "";
@@ -108,24 +182,12 @@ async function load() {
     $("sleep-end").value = sb.end || "";
     $("sleep-wake-idle").value = sb.wake_idle_seconds ?? "";
     $("accident-seconds").value = s.accident_seconds ?? "";
-    $("doc-idle-seconds").value = s.documents.idle_return_seconds ?? "";
+    $("doc-idle-seconds").value = (s.locked ? s.document_idle_return_seconds : s.documents.idle_return_seconds) ?? "";
     $("edit-lock-seconds").value = s.edit_lock_seconds ?? "";
-    $("holidays-file").value = s.custom_holidays_file || "";
-    $("wb-save-folder").value = s.whiteboard_save_folder || "";
-    $("wb-pdf-folder").value = s.whiteboard_pdf_folder || "";
     $("wb-idle-seconds").value = s.whiteboard_idle_seconds ?? "";
-    $("accident-folder").value = s.accident_folder || "";
-    $("companies-folder").value = s.companies_folder || "";
-    $("constructions-folder").value = s.constructions_folder || "";
-    $("stamp-users-file").value = s.stamp_users_file || "";
-    $("stamp-backup-folder").value = s.stamp_backup_folder || "";
-    const ln = s.links || {};
-    for (let i = 0; i < LINK_ROWS; i++) {
-      const it = (ln.items || [])[i];
-      $(`link-label-${i}`).value = it ? it.label : "";
-      $(`link-url-${i}`).value = it ? it.url : "";
-    }
-    $("link-stay").value = String(ln.max_stay_seconds ?? DEFAULT_STAY);
+    const linkLabels = s.locked ? s.links.labels : s.links.items.map(i => i.label);
+    for (let i = 0; i < LINK_ROWS; i++) $(`link-label-${i}`).value = linkLabels[i] ?? "";
+    $("link-stay").value = String(s.links.max_stay_seconds ?? DEFAULT_STAY);
     applyCount();
   } catch (e) {
     setStatus("全端末共通の設定を読み込めませんでした: " + e.message);
@@ -222,16 +284,22 @@ export function initAdminSettings({ notify, onSaved }) {
   if (isRemote) showKeyRow();
   $("doc-count").addEventListener("input", applyCount);
   $("doc-count").addEventListener("change", applyCount);
+  $("admin-unlock").addEventListener("click", unlock);
   let busy = false;
   $("settings-save").addEventListener("click", async () => {
     if (busy) return;
+    if (locked) {
+      setStatus(NEED_UNLOCK);
+      setKeyMsg(NEED_UNLOCK);
+      return;
+    }
     const { body, error, focus } = collect();
     if (error) {
       setStatus(error);
       focus.focus();
       return;
     }
-    const key = $("admin-key-row").hidden ? "" : $("admin-key").value.trim();
+    const key = typedKey();
     if (key && !isAsciiKey(key)) {
       setStatus("管理者キーは半角英数字です");
       $("admin-key").focus();

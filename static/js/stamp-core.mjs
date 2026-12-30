@@ -1,4 +1,5 @@
-// 日付印の寸法と配置の計算（画面に依存しない部分）。単位は mm、y は印の中心から下向きが正
+// 日付印の寸法と配置の計算（画面に依存しない部分）。単位は mm、y は印の中心から下向きが正。
+// PDF に入る印は stamp_draw.py が同じ寸法で描くので、変えるときは両方を直す
 export const STAMP_MM = 20; // 直径（Acrobat の日付印と同じ）
 export const LINE_MM = 0.35; // 線の太さ
 export const R_MM = (STAMP_MM - LINE_MM) / 2; // 円の線の中心までの半径
@@ -52,12 +53,6 @@ export function hitStamp(stamps, page, x, y) {
     if (s.page === page && x >= s.rect[0] && x <= s.rect[2] && y >= s.rect[1] && y <= s.rect[3]) return s;
   }
   return null;
-}
-
-export function toBase64(bytes) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
 }
 
 // かざすたびに変わる番号か（ISO14443 Type A の使い捨て番号は 08 で始まる4バイト。スマートフォンのタッチ決済などがこれで応える）

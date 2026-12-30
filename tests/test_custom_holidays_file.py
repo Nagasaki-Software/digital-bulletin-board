@@ -164,7 +164,7 @@ def test_missing_configured_file_shows_one_banner_warning_and_falls_back_to_jpho
     c = make(tmp_path / "app", {"custom_holidays_file": missing})
     for _ in range(3):
         b = c.get("/api/board").get_json()
-        assert mine(b["warnings"]) == [f"会社の休日ファイル（{missing}）が見つかりません"]
+        assert mine(b["warnings"]) == ["会社の休日ファイル（設定した場所）が見つかりません"]
     assert labels(c) == ["11/3(火)", "11/7(土)", "11/8(日)"]
     assert c.get("/api/rev").status_code == 200
     assert not (tmp_path / "gone").exists()
@@ -203,7 +203,7 @@ def test_post_relative_path_is_from_the_app_folder_and_missing_file_warns_on_scr
     c = make(tmp_path)
     assert post(c, custom_holidays_file="shared/休日.csv").status_code == 200
     b = c.get("/api/board").get_json()
-    assert mine(b["warnings"]) == ["会社の休日ファイル（shared/休日.csv）が見つかりません"]
+    assert mine(b["warnings"]) == ["会社の休日ファイル（設定した場所）が見つかりません"]
     (tmp_path / "shared").mkdir()
     (tmp_path / "shared" / "休日.csv").write_bytes(CRLF)
     assert "11/5(木)" in labels(c)

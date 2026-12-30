@@ -30,6 +30,11 @@ def decode_warning(name):
     return f"{name} を読めません。Excelで『CSV UTF-8（コンマ区切り）』として保存し直してください"
 
 
+def _why(e):
+    """読めない理由。OSError の文にはファイルの場所が入るので、理由だけを取り出す（警告はだれの画面にも出る）。"""
+    return getattr(e, "strerror", None) or (type(e).__name__ if isinstance(e, OSError) else e)
+
+
 def read_csv(path, columns, required=True):
     """(行のリスト, 警告文)。読めないときは空のリストと警告を返す（例外にしない）。"""
     path = Path(path)
@@ -49,7 +54,7 @@ def read_csv(path, columns, required=True):
     except UnicodeDecodeError:
         return [], decode_warning(path.name)
     except (OSError, csv.Error) as e:
-        return [], f"{path.name} を読めません（{e}）"
+        return [], f"{path.name} を読めません（{_why(e)}）"
     if missing:
         return [], f"{path.name} に列がありません: {', '.join(missing)}"
     return rows, None
@@ -72,7 +77,7 @@ def list_csv_files(root, label):
     except (FileNotFoundError, NotADirectoryError):
         return None, f"{label} フォルダがありません"
     except (OSError, ValueError) as e:
-        return None, f"{label} フォルダを読めません（{e}）"
+        return None, f"{label} フォルダを読めません（{_why(e)}）"
     files = [
         Path(e.path)
         for e in entries
@@ -90,7 +95,7 @@ def read_item_file(path, columns):
     except UnicodeDecodeError:
         return None, decode_warning(path.name)
     except (OSError, csv.Error) as e:
-        return None, f"{path.name} を読めません（{e}）"
+        return None, f"{path.name} を読めません（{_why(e)}）"
     if not table:
         return None, f"{path.name} が空です。1行目に見出し（{columns[0][1]}）が必要です"
     header = [h.strip() for h in table[0]]

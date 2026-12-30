@@ -1,5 +1,6 @@
 import hmac
 import http.client
+import ipaddress
 import json
 import logging
 import mimetypes
@@ -36,6 +37,8 @@ PORT_TRIES = 10  # 設定のポート番号から +9 まで順に空きを探す
 # 表の欄のうち、選択肢に無い言葉を手入力できるもの（時刻と日付は選ぶだけ）
 FREE_TEXT_FIELDS = ("company", "person", "leader", "user", "work", "construction", "equipment")
 FREE_TEXT_MAX = 30
+NOTICE_MAX = 500  # 連絡事項1行の文字数（board.js の NOTICE_MAX と同じ）
+REFUSED_LOG_MAX = 20  # 断った宛先の名前を記録する数（同じ名前は1回だけ。ログが埋まらないように）
 LOOPBACK = ("127.0.0.1", "::1")
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")  # 管理者キーが要らないのは、接続元が自分自身で、かつ宛先もこの名前のとき
 
@@ -250,6 +253,25 @@ def _link_page_parts(base, url):
     return p.parent, p.name
 
 
+def _own_host_names():
+    """このPCの正式な名前（PC名.local と、社内の名前の仕組みで付いた「.」入りの名前）。"""
+    name = socket.gethostname()
+    names = {f"{name}.local".lower()}
+    try:
+        names.add(socket.gethostbyname_ex(name)[0].lower())
+    except OSError:
+        pass
+    return names
+
+
+def _is_ip_address(host):
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
 def _file_version(folder, name):
     try:
         st = (Path(folder) / name).stat()
@@ -282,9 +304,11 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
         return r.holidays_file, r.holidays_label
 
     def folders_source():
-        # 所属・会社名、工事件名のフォルダ（読むだけ）。警告には設定に書いた場所をそのまま出す
+        # 所属・会社名、工事件名のフォルダ（読むだけ）。警告はだれの画面にも出るので、設定で変えた場所は書かない
         r = live["rt"]
-        return {"companies": (r.companies_dir, r.cfg["companies_folder"]), "constructions": (r.constructions_dir, r.cfg["constructions_folder"])}
+        names = {k: DEFAULTS[k + "_folder"] if r.cfg[k + "_folder"] == DEFAULTS[k + "_folder"] else f"{what}（設定した場所）"
+                 for k, what in (("companies", "所属・会社名"), ("constructions", "工事件名"))}
+        return {"companies": (r.companies_dir, names["companies"]), "constructions": (r.constructions_dir, names["constructions"])}
 
     masters = mst.Masters(data_dir, holidays_source, folders_source)
 
@@ -303,7 +327,7 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
             constructions_dir=_resolve(base, cfg["constructions_folder"]),
             # 会社の休日ファイル（読むだけ）。既定の場所のときは、無くても警告しない
             holidays_file=_resolve(base, cfg["custom_holidays_file"]),
-            holidays_label=None if cfg["custom_holidays_file"] == DEFAULTS["custom_holidays_file"] else cfg["custom_holidays_file"],
+            holidays_label=None if cfg["custom_holidays_file"] == DEFAULTS["custom_holidays_file"] else "設定した場所",
             stamp_users_file=_resolve(base, cfg["stamp_users_file"]),
             stamp_backup_dir=_resolve(base, cfg["stamp_backup_folder"]),
             link_pages=[_link_page_parts(base, i["url"]) for i in cfg["links"]["items"]],
@@ -321,7 +345,9 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
                 folder.mkdir(parents=True, exist_ok=True)
             except (OSError, ValueError) as e:
                 r.problems.append((what, folder, e))
-                r.warnings.append(f"{what}のフォルダを使えません: {folder}（{e}）")
+                # 警告はだれの画面にも出るので、場所は記録にだけ残す
+                r.warnings.append(f"{what}のフォルダを使えません（場所はサーバーPCの設定で確かめてください）")
+                log.warning("%sのフォルダを使えません: %s（%s）", what, folder, e)
 
     # 実行中の設定。保存のたびに丸ごと差し替える（1回の要求の途中で新旧が混ざらないよう、各要求の最初に rt() で取り出す）
     live = {"rt": build_runtime(0, cfg)}
@@ -329,8 +355,12 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
     log.info("デジタル掲示板を起動します（バージョン %s, ホスト %s, ポート %s）", APP_VERSION, server_cfg["host"], port or server_cfg["port"])
     ensure_folders(live["rt"])
     # 起動時の警告は、ここで1回だけ記録する（画面が数秒ごとに読む処理では記録しない）
-    for w in live["rt"].warnings + masters.load_all()["warnings"]:
+    master_warnings = masters.load_all()["warnings"]
+    for w in live["rt"].warnings + master_warnings:
         log.warning("起動時の警告: %s", w)
+    if master_warnings:
+        r = live["rt"]
+        log.warning("登録リストの場所: %s / %s / %s", r.companies_dir, r.constructions_dir, r.holidays_file)
     save_lock = threading.Lock()
 
     def rt():
@@ -375,6 +405,39 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
         log.error("予期しないエラー: %s %s", request.method, request.path, exc_info=e)
         return http_error(InternalServerError())
 
+    allowed_hosts = _own_host_names() | set(server_cfg["allowed_hosts"])
+    refused_hosts = set()
+
+    @app.before_request
+    def check_host():
+        """知らない名前で来た要求を断る（外のサイトが、自分の名前の行き先を掲示板に切り替えて中身を読むのを防ぐ）。
+        IPアドレスと「.」の無い名前（PC名・localhost）は、外のサイトの名前にはならないので通す。"""
+        raw = request.headers.get("Host", "")
+        try:
+            host = urlsplit("//" + raw).hostname or ""
+        except ValueError:
+            host = ""
+        if host and ("." not in host or host in allowed_hosts) or _is_ip_address(host):
+            return None
+        if raw not in refused_hosts and len(refused_hosts) < REFUSED_LOG_MAX:
+            refused_hosts.add(raw)
+            log.warning("知らない名前で開こうとした要求を断りました: %r（接続元 %s）", raw[:200], request.remote_addr)
+        message = "この名前では開けません。IPアドレスかPC名で開いてください（この名前を使うときは config.json の server.allowed_hosts に書きます）"
+        if request.path.startswith("/api/"):
+            return bad(message, 403)
+        return app.response_class(message, status=403, mimetype="text/plain")
+
+    @app.before_request
+    def check_origin():
+        """ほかのサイトのページから送られた書き込みを断る。ブラウザは、書き込みのときに元のページ（Origin）を必ず付ける。
+        カード読み取りプログラムなど、ブラウザ以外からの要求には付かない。"""
+        origin = request.headers.get("Origin")
+        if request.method in ("GET", "HEAD", "OPTIONS") or origin is None:
+            return None
+        if origin.lower().partition("://")[2] == request.headers.get("Host", "").lower():
+            return None
+        return bad("ほかのページからの操作は受け付けません", 403)
+
     def is_local_request():
         """接続元が自分自身で、宛先（Host）も localhost / 127.0.0.1 / ::1 のときだけ True（別の名前で来たものは、中継されたものかもしれない）。"""
         if request.remote_addr not in LOOPBACK:
@@ -384,6 +447,17 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
         except ValueError:
             return False
         return host in LOOPBACK_HOSTS
+
+    def wrong_key(what):
+        """送られた管理者キーが無い・違うときに断る返事。正しければ None。"""
+        sent = request.headers.get("X-Admin-Key", "")
+        if not sent:
+            log.warning("%sを拒否しました: 管理者キーがありません（接続元 %s）", what, request.remote_addr)
+            return bad("管理者キーが必要です（サーバーPCの黒い窓、または admin_key.txt に書かれています）", 403)
+        if not hmac.compare_digest(sent.encode("utf-8"), admin_key.encode("utf-8")):
+            log.warning("%sを拒否しました: 管理者キーが違います（接続元 %s）", what, request.remote_addr)
+            return bad("管理者キーが違います", 403)
+        return None
 
     def json_body():
         body = request.get_json(silent=True)
@@ -481,24 +555,44 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
     @app.get("/api/admin-settings")
     def api_get_admin_settings():
         cfg = rt().cfg
+        common = {
+            "company_name": cfg["company_name"],
+            "manager_title": cfg["manager_title"],
+            "manager_name": cfg["manager_name"],
+            "manager_phone": cfg["manager_phone"],
+            "standby": dict(cfg["standby"]),
+            "accident_seconds": cfg["accident_seconds"],
+            "edit_lock_seconds": cfg["edit_lock_seconds"],
+            "whiteboard_idle_seconds": cfg["whiteboard_idle_seconds"],
+        }
+        if not is_local_request():
+            if not request.headers.get("X-Admin-Key"):
+                # キーが無い別のPCには、フォルダやファイルの場所を返さない。
+                # documents を返さないのは、前の版の画面が場所を空として読み込み、そのまま保存するのを防ぐため（その画面は読み込みの誤りで止まる）
+                return jsonify(
+                    {
+                        **common,
+                        "locked": True,
+                        "document_labels": [b["label"] for b in cfg["documents"]["buttons"]],
+                        "document_idle_return_seconds": cfg["documents"]["idle_return_seconds"],
+                        "telop": {"speed": cfg["telop"]["speed"]},
+                        "links": {"labels": [i["label"] for i in cfg["links"]["items"]], "max_stay_seconds": cfg["links"]["max_stay_seconds"]},
+                    }
+                )
+            refused = wrong_key("設定の場所の表示")
+            if refused:
+                return refused
         return jsonify(
             {
+                **common,
                 "documents": {
                     "buttons": [{"label": b["label"], "folder": b["folder"]} for b in cfg["documents"]["buttons"]],
                     "idle_return_seconds": cfg["documents"]["idle_return_seconds"],
                 },
                 "telop": {"speed": cfg["telop"]["speed"], "folder": cfg["telop"]["folder"]},
-                "company_name": cfg["company_name"],
-                "manager_title": cfg["manager_title"],
-                "manager_name": cfg["manager_name"],
-                "manager_phone": cfg["manager_phone"],
-                "standby": dict(cfg["standby"]),
-                "accident_seconds": cfg["accident_seconds"],
-                "edit_lock_seconds": cfg["edit_lock_seconds"],
                 "custom_holidays_file": cfg["custom_holidays_file"],
                 "whiteboard_save_folder": cfg["whiteboard_save_folder"],
                 "whiteboard_pdf_folder": cfg["whiteboard_pdf_folder"],
-                "whiteboard_idle_seconds": cfg["whiteboard_idle_seconds"],
                 "accident_folder": cfg["accident_folder"],
                 "companies_folder": cfg["companies_folder"],
                 "constructions_folder": cfg["constructions_folder"],
@@ -512,13 +606,9 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
     def api_post_admin_settings():
         # 別のPCから変えるときだけ管理者キーが要る。本文を見る前に確かめる（キーが違うとき、中身については何も答えない）
         if not is_local_request():
-            sent = request.headers.get("X-Admin-Key", "")
-            if not sent:
-                log.warning("設定の保存を拒否しました: 管理者キーがありません（接続元 %s）", request.remote_addr)
-                return bad("管理者キーが必要です（サーバーPCの黒い窓、または admin_key.txt に書かれています）", 403)
-            if not hmac.compare_digest(sent.encode("utf-8"), admin_key.encode("utf-8")):
-                log.warning("設定の保存を拒否しました: 管理者キーが違います（接続元 %s）", request.remote_addr)
-                return bad("管理者キーが違います", 403)
+            refused = wrong_key("設定の保存")
+            if refused:
+                return refused
         try:
             clean = clean_admin_settings(json_body())
         except ValueError as e:
@@ -616,7 +706,8 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
     @app.patch("/api/notices/<int:row_id>")
     def api_patch_notice(row_id):
         d = prepare()
-        if not any(n["id"] == row_id for n in db.list_notices(d)):
+        row = next((n for n in db.list_notices(d) if n["id"] == row_id), None)
+        if row is None:
             return bad("行が見つかりません", 404)
         body = json_body()
         if body is None:
@@ -626,6 +717,8 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
             if not isinstance(body["text"], str):
                 return bad("text は文字列です")
             fields["text"] = body["text"].strip()
+            if len(fields["text"]) > NOTICE_MAX and fields["text"] != row["text"]:  # 前の版で入れた長い文章は、色だけ変えられる
+                return bad(f"連絡事項は{NOTICE_MAX}文字までで入力してください")
         if "red" in body:
             fields["red"] = 1 if body["red"] else 0
         if not fields:
@@ -687,9 +780,9 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
 
     @app.patch("/api/schedule/<int:row_id>")
     def api_patch_schedule(row_id):
-        prepare()
+        d = prepare()
         row = db.get_schedule_row(row_id)
-        if row is None:
+        if row is None or row["date"] != d:
             return bad("行が見つかりません", 404)
         body = json_body()
         if body is None:
@@ -711,15 +804,17 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
 
     @app.delete("/api/schedule/<int:row_id>")
     def api_delete_schedule(row_id):
-        prepare()
-        if not db.delete_schedule_row(row_id):
+        d = prepare()
+        row = db.get_schedule_row(row_id)
+        if row is None or row["date"] != d or not db.delete_schedule_row(row_id):
             return bad("行が見つかりません", 404)
         return jsonify({"ok": True})
 
     @app.post("/api/schedule/<int:row_id>/move")
     def api_move_schedule(row_id):
-        prepare()
-        if db.get_schedule_row(row_id) is None:
+        d = prepare()
+        row = db.get_schedule_row(row_id)
+        if row is None or row["date"] != d:
             return bad("行が見つかりません", 404)
         direction = (json_body() or {}).get("direction")
         if direction not in ("up", "down"):
@@ -728,6 +823,12 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
         return jsonify({"ok": True})
 
     # ---- 休日出勤予定 ----
+    def shown_holiday_row(row_id):
+        """画面に出している範囲（今週）の行だけを返す。過去の週の行は直させない。"""
+        row = db.get_holiday_row(row_id)
+        start, end = mst.week_range(today_func(), masters.load_all()["custom_holidays"])
+        return row if row and start.isoformat() <= row["date"] <= end.isoformat() else None
+
     @app.post("/api/holiday-rows")
     def api_add_holiday():
         prepare()
@@ -739,7 +840,7 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
     @app.patch("/api/holiday-rows/<int:row_id>")
     def api_patch_holiday(row_id):
         prepare()
-        row = db.get_holiday_row(row_id)
+        row = shown_holiday_row(row_id)
         if row is None:
             return bad("行が見つかりません", 404)
         body = json_body()
@@ -768,7 +869,7 @@ def create_app(base_dir=None, today_func=date.today, port=None, cfg=None, log_re
     @app.delete("/api/holiday-rows/<int:row_id>")
     def api_delete_holiday(row_id):
         prepare()
-        if not db.delete_holiday_row(row_id):
+        if shown_holiday_row(row_id) is None or not db.delete_holiday_row(row_id):
             return bad("行が見つかりません", 404)
         return jsonify({"ok": True})
 

@@ -42,7 +42,7 @@ DEFAULTS = {
     "whiteboard_idle_seconds": 180,
     "stamp_users_file": "data/stamp_users.csv",
     "stamp_backup_folder": "data/stamp_backups",
-    "server": {"host": "0.0.0.0", "port": 5100},  # 起動時に1回だけ読む（変えたら再起動）
+    "server": {"host": "0.0.0.0", "port": 5100, "allowed_hosts": []},  # 起動時に1回だけ読む（変えたら再起動）
 }
 
 MAX_BUTTONS = 5
@@ -108,6 +108,16 @@ def _host(v):
     """待ち受けのホスト。IPv6 のアドレス（「:」を含むもの）は扱わない。"""
     v = _text(v)
     return _BAD if v is not _BAD and ":" in v else v
+
+
+def _allowed_hosts(v):
+    """掲示板を開くときに使ってよい名前（社内で付けた「.」入りの名前）。http:// やポート番号は付けない。"""
+    if not isinstance(v, list):
+        return _BAD
+    names = [_text(x) for x in v]
+    if any(n is _BAD or re.search(r"[\s/:@]", n) for n in names):
+        return _BAD
+    return [n.lower() for n in names]
 
 
 def _path(v):
@@ -279,6 +289,7 @@ def load_config(path):
         else:
             take(sv, "host", "server.host", _host, cfg["server"])
             take(sv, "port", "server.port", _port, cfg["server"])
+            take(sv, "allowed_hosts", "server.allowed_hosts", _allowed_hosts, cfg["server"])
 
     cfg["_warnings"] = warnings
     return cfg

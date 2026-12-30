@@ -388,8 +388,9 @@ async function poll() {
 }
 
 // ---- 入力 ----
+const NOTICE_MAX = 500; // サーバー（app.py の NOTICE_MAX）と同じ
 async function editNotice(n) {
-  const r = await inputText({ title: `連絡事項 ${n.position}行目`, value: n.text, flagLabel: "赤字で表示する", flag: n.red });
+  const r = await inputText({ title: `連絡事項 ${n.position}行目`, value: n.text, flagLabel: "赤字で表示する", flag: n.red, maxLength: NOTICE_MAX });
   if (!r) return;
   await save("PATCH", `/api/notices/${n.id}`, { text: r.text, red: r.flag });
 }

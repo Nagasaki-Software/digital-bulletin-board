@@ -1,5 +1,4 @@
 import threading
-import zlib
 
 import pytest
 from pypdf import PdfReader, PdfWriter
@@ -234,11 +233,3 @@ def test_outside_the_page_is_refused(tmp_path, kw):
     with pytest.raises(sp.StampError) as e:
         stamp(pdf, tmp_path / "bk", **kw)
     assert e.value.code == 400 and pdf.read_bytes() == before
-
-
-def test_decode_mask_checks_size_and_content():
-    assert sp.decode_mask(zlib.compress(MASK)) == MASK
-    for raw in (b"not zlib", zlib.compress(MASK[:-1]), zlib.compress(MASK + b"\0"), zlib.compress(bytes(len(MASK)))):
-        with pytest.raises(sp.StampError) as e:
-            sp.decode_mask(raw)
-        assert e.value.code == 400

@@ -22,7 +22,7 @@ def make(tmp_path, config=None):
 
 def test_server_defaults(tmp_path):
     cfg = load_config(tmp_path / "config.json")
-    assert cfg["server"] == {"host": "0.0.0.0", "port": 5100}
+    assert cfg["server"] == {"host": "0.0.0.0", "port": 5100, "allowed_hosts": []}
     assert cfg["_warnings"] == []
 
 
@@ -30,7 +30,7 @@ def test_server_values_are_read(tmp_path):
     p = tmp_path / "config.json"
     p.write_text(json.dumps({"server": {"host": "127.0.0.1", "port": 6200}}), encoding="utf-8")
     cfg = load_config(p)
-    assert cfg["server"] == {"host": "127.0.0.1", "port": 6200}
+    assert cfg["server"] == {"host": "127.0.0.1", "port": 6200, "allowed_hosts": []}
     assert cfg["_warnings"] == []
 
 
@@ -39,7 +39,7 @@ def test_bad_port_falls_back_with_japanese_warning(tmp_path, bad):
     p = tmp_path / "config.json"
     p.write_text(json.dumps({"server": {"port": bad, "host": "127.0.0.1"}}), encoding="utf-8")
     cfg = load_config(p)
-    assert cfg["server"] == {"host": "127.0.0.1", "port": 5100}  # 他の項目は生きる
+    assert cfg["server"] == {"host": "127.0.0.1", "port": 5100, "allowed_hosts": []}  # 他の項目は生きる
     (w,) = cfg["_warnings"]
     assert "server.port" in w and "正しくありません" in w and "5100" in w
 
@@ -56,7 +56,7 @@ def test_bad_host_falls_back_with_japanese_warning(tmp_path, bad):
     p = tmp_path / "config.json"
     p.write_text(json.dumps({"server": {"host": bad, "port": 6200}}), encoding="utf-8")
     cfg = load_config(p)
-    assert cfg["server"] == {"host": "0.0.0.0", "port": 6200}
+    assert cfg["server"] == {"host": "0.0.0.0", "port": 6200, "allowed_hosts": []}
     (w,) = cfg["_warnings"]
     assert "server.host" in w and "正しくありません" in w and "0.0.0.0" in w
 
@@ -65,7 +65,7 @@ def test_server_not_an_object_uses_defaults(tmp_path):
     p = tmp_path / "config.json"
     p.write_text(json.dumps({"server": 5}), encoding="utf-8")
     cfg = load_config(p)
-    assert cfg["server"] == {"host": "0.0.0.0", "port": 5100}
+    assert cfg["server"] == {"host": "0.0.0.0", "port": 5100, "allowed_hosts": []}
     (w,) = cfg["_warnings"]
     assert "server" in w and "正しくありません" in w
 
